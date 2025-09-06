@@ -1,0 +1,46 @@
+﻿using Synx.Common.Verification.Interfaces;
+using Synx.FileCopier.Abstractions;
+
+namespace Synx.FileCopier.TaskList;
+
+/// <summary>
+/// 复制任务列表
+/// </summary>
+/// <typeparam name="TSingleTask"></typeparam>
+public class TaskList<TSingleTask> : List<TSingleTask>, ICopyTaskList<TSingleTask>
+    where TSingleTask : ICopyTask
+{
+    public Guid Guid { get; set; }
+
+    public int BreakPoint { get; set; }
+    public long TotalSize { get; set; }
+    public double Progress { get; set; }
+    
+    public VerifyMethod VerifyMethod { get; set; }
+    public IEncryptGenerator? EncryptGenerator { get; set; }
+
+    public TaskList(VerifyMethod verifyMethod, IEncryptGenerator? encryptGenerator = null)
+    {
+        VerifyMethod = verifyMethod;
+        EncryptGenerator = encryptGenerator;
+    }
+
+    public TaskList()
+    {
+        BreakPoint = 0;
+        TotalSize = 0;
+        Progress = 0.00;
+        VerifyMethod = VerifyMethod.Disabled;
+    }
+
+    public void AddTask(TSingleTask task) => Add(task);
+
+    public void RemoveTask(TSingleTask task) => Remove(task);
+
+    public List<TSingleTask> GetFailedTasks() => this.Where(t => t.IsFaulted).ToList();
+
+    public void Reset()
+    {
+        throw new NotImplementedException();
+    }
+}
