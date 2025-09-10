@@ -7,7 +7,7 @@ namespace Synx.FileCopier.TaskList;
 /// 复制任务列表
 /// </summary>
 /// <typeparam name="TSingleTask"></typeparam>
-public class TaskList<TSingleTask> : List<TSingleTask>, ICopyTaskList<TSingleTask>
+public class CopyTaskList<TSingleTask> : List<TSingleTask>, ICopyTaskList<TSingleTask>
     where TSingleTask : ICopyTask
 {
     public Guid Guid { get; set; }
@@ -19,13 +19,13 @@ public class TaskList<TSingleTask> : List<TSingleTask>, ICopyTaskList<TSingleTas
     public VerifyMethod VerifyMethod { get; set; }
     public IEncryptGenerator? EncryptGenerator { get; set; }
 
-    public TaskList(VerifyMethod verifyMethod, IEncryptGenerator? encryptGenerator = null)
+    public CopyTaskList(VerifyMethod verifyMethod, IEncryptGenerator? encryptGenerator = null)
     {
         VerifyMethod = verifyMethod;
         EncryptGenerator = encryptGenerator;
     }
 
-    public TaskList()
+    public CopyTaskList()
     {
         BreakPoint = 0;
         TotalSize = 0;
