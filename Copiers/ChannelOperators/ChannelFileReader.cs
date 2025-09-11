@@ -1,9 +1,9 @@
 ﻿using System.Buffers;
 using System.Diagnostics;
 using System.Threading.Channels;
-using Synx.Common.Collections.ProducerConsumer.Channel;
 using Synx.Common.Enums;
 using Synx.Common.FileSystem.Interfaces;
+using Synx.Common.Models.ProducerConsumer.Channel;
 using Synx.FileCopier.Abstractions;
 using Synx.FileCopier.Structures;
 

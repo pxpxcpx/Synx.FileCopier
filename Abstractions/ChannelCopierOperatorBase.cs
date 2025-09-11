@@ -1,8 +1,8 @@
 ﻿using System.Buffers;
 using System.Diagnostics;
-using Synx.Common.Collections.ProducerConsumer;
 using Synx.Common.Enums;
 using Synx.Common.FileSystem.Interfaces;
+using Synx.Common.Models.ProducerConsumer;
 
 namespace Synx.FileCopier.Abstractions;
 
@@ -12,7 +12,7 @@ public abstract class ChannelCopierOperatorBase : IPcmOperator
     public required string Path { get; set; }
     public long FileSize { get; set; }
     
-    protected MemoryPool<byte> BufferPool { get; set; }
+    protected internal MemoryPool<byte> BufferPool { get; set; }
     public required int IoBufferSize { get; set; }
     public required int BlockBufferSize { get; set; }
 

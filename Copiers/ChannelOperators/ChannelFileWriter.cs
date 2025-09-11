@@ -1,7 +1,7 @@
 ﻿using System.Threading.Channels;
-using Synx.Common.Collections.ProducerConsumer.Channel;
 using Synx.Common.Enums;
 using Synx.Common.FileSystem.Interfaces;
+using Synx.Common.Models.ProducerConsumer.Channel;
 using Synx.FileCopier.Abstractions;
 using Synx.FileCopier.Structures;
 
@@ -10,10 +10,10 @@ namespace Synx.FileCopier.Copiers.ChannelOperators;
 public class ChannelFileWriter : ChannelCopierOperatorBase, IChannelConsumer<BufferBlock>
 {
     private bool _isFaulted;
+    private long _writerPointer;
+    public required bool FlushAfterWrite = false;
     // public bool IsCompleted;
-    
     public ChannelReader<BufferBlock> DispatcherReader { get; set; }
-    public long WriterPointer { get; set; }
     public Action OnCompleted { get; set; } = delegate { };
     
     public ChannelFileWriter(){}
@@ -45,9 +45,9 @@ public class ChannelFileWriter : ChannelCopierOperatorBase, IChannelConsumer<Buf
                     .AsTask()
                     .ContinueWith(_ =>
                     {
-                        WriterPointer += block.Length;
+                        _writerPointer += block.Length;
                     });
-                if (WriterPointer == FileSize)
+                if (_writerPointer == FileSize)
                     break;
             }
             catch (TaskCanceledException ex)
@@ -70,19 +70,20 @@ public class ChannelFileWriter : ChannelCopierOperatorBase, IChannelConsumer<Buf
                 if (ProcessorStatus is not (ProcessorStatus.Cancelled or ProcessorStatus.Paused)) 
                     Semaphore.Release();
                     
-                ProgressChanging(WriterPointer);
+                ProgressChanging(_writerPointer);
                 block.RemoveReference();
             }
         }
-
-        if (false)
+        
+        // 等待落盘与数据完全写入
+        if (FlushAfterWrite)
         {
-            // 等待落盘与数据完全写入
             Console.WriteLine("Flushing data...");
             await Task.Run(() => { fs.Flush(true); });
             Console.WriteLine("Data flushed...");
         }
         
+        // 所有写入完成
         OnCompleted();
     }
 }

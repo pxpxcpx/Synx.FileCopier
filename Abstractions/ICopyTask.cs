@@ -16,6 +16,10 @@ public interface ICopyTask
         
     bool IsFaulted { get; set; }
     
+    int IoBufferSize { get; set; }
+    int BlockBufferSize { get; set; }
+    int BufferSize { get; set; }
+    
     double Progress { get; set; }
     
     Exception? Exception { get; set; }
