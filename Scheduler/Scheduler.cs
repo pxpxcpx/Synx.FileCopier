@@ -11,7 +11,7 @@ namespace Synx.FileCopier.Scheduler;
 /// 用于填充TaskList的性能相关数据，分配任务等
 /// 一个Scheduler实例对应一个<see cref="ICopyTask"/>实例
 /// </summary>
-public class Scheduler<TList, TSingleTask> 
+public sealed class Scheduler<TList, TSingleTask> 
     where TList : List<TSingleTask>, ICopyTaskList<TSingleTask>, new()
     where TSingleTask: ICopyTask, new()
 {

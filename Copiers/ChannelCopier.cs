@@ -8,7 +8,6 @@ using Synx.Common.FileSystem.Providers.File;
 using Synx.Common.Models.ProducerConsumer.Channel;
 using Synx.Common.Progress;
 using Synx.Common.Utils;
-using Synx.Common.Verification.Interfaces;
 using Synx.FileCopier.Abstractions;
 using Synx.FileCopier.Copiers.ChannelOperators;
 using Synx.FileCopier.Structures;
@@ -20,10 +19,9 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
 {
     #region Fields & Properties
     
-    public readonly IFileSystem FileSystemProvider  = SingleFileSystem.Instance;
-    private ChannelFileReader _reader;
-    private ChannelFileWriter _writer;
-    private string _rFilePath;
+    public readonly IFileSystem FileSystemProvider = SingleFileSystem.Instance;
+    private ChannelFileReader? _reader;
+    private ChannelFileWriter? _writer;
     
     public ICopyTask CopyTask { get; set; }
     public CopyTaskList<ICopyTask> CopyTaskList { get; set; }
@@ -33,19 +31,10 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
     // 当前处理文件相关
     #region Task & File Info
 
+    private string _rFilePath = string.Empty;
     private long FileSize { get; set; }
     private long _readerPointer;
     private long _writerPointer;
-    private readonly CancellationTokenSource _cancellationTokenSource;
-    private readonly CancellationToken _cancellationToken;
-
-    #endregion
-    
-    // 校验器
-    #region Validation
-
-    private bool _usingVerifier;
-    private IEncryptGenerator? _encryptGenerator;
 
     #endregion
     
@@ -53,15 +42,18 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
     #region Buffer & Performance
 
     private readonly int _streamBufferSize;
-    private MemoryPool<byte> _bufferPool;
+    private readonly MemoryPool<byte> _bufferPool;
     private int _blockCount;
     private SemaphoreSlim _readerSemaphore;
+    private bool _flushAfterWrite;
 
     #endregion
 
     // 进度报送与状态
     #region Progress & Status
 
+    private readonly CancellationTokenSource _cancellationTokenSource;
+    private readonly CancellationToken _cancellationToken;
     private ProcessorStatus _processorStatus = ProcessorStatus.Ready;
     private float _intervalsPerSecond;
     public int TimeIntervalToUpdateProgress { get; init; } = 1000;
@@ -80,31 +72,26 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
 
     #endregion
     
-    public ChannelCopier(CopyTaskList<ICopyTask> copyCopyTaskList)
+    public ChannelCopier(CopyTaskList<ICopyTask> copyCopyTaskList, bool flushAfterWrite = false)
     {
         CopyTask = copyCopyTaskList[0];
         CopyTaskList = copyCopyTaskList;
         _streamBufferSize = Definition.MiB * 8;
-
-        if (CopyTaskList.VerifyMethod is not VerifyMethod.Disabled)
-        {
-            _usingVerifier = true;
-            _encryptGenerator = CopyTaskList.EncryptGenerator;
-        }
+        
         _cancellationTokenSource = new CancellationTokenSource();
         _cancellationToken = _cancellationTokenSource.Token;
         _bufferPool = MemoryPool<byte>.Shared;
+        _flushAfterWrite = flushAfterWrite;
         
         Channel = System.Threading.Channels.Channel.CreateUnbounded<BufferBlock>
             (new UnboundedChannelOptions { SingleReader = true });
     }
-
-    // TODO: Edit this constructor when the ChannelCopier is stable
-    public ChannelCopier(CopyTaskList<ICopyTask> copyCopyTaskList, ReplicatorProgressHelper replicatorProgressHelper) 
-        : this(copyCopyTaskList)
+    
+    public ChannelCopier(CopyTaskList<ICopyTask> copyCopyTaskList, TimedNumericalProgressHelper? progressHelper, bool flushAfterWrite = false) 
+        : this(copyCopyTaskList, flushAfterWrite)
     {
         InitializeProgressHelpers();
-        CopyTaskListProgressHelper = new TimedNumericalProgressHelper(
+        CopyTaskListProgressHelper = progressHelper ?? new TimedNumericalProgressHelper(
             CopyTaskList.Count, 
             TimeIntervalToUpdateProgress,
             _ =>
@@ -120,10 +107,8 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
         CopyTaskListProgressHelper.Maximum = CopyTaskList.Count;
     }
     
-    public ChannelCopier(IFileSystem fileSystem,
-        CopyTaskList<ICopyTask> copyCopyTaskList,
-        ReplicatorProgressHelper replicatorProgressHelper) 
-        : this(copyCopyTaskList, replicatorProgressHelper)
+    public ChannelCopier(IFileSystem fileSystem, CopyTaskList<ICopyTask> copyCopyTaskList, TimedNumericalProgressHelper? progressHelper, bool flushAfterWrite = false) 
+        : this(copyCopyTaskList, progressHelper, flushAfterWrite)
     {
         FileSystemProvider = fileSystem;
     }
@@ -209,7 +194,7 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
             BlockBufferSize = CopyTask.BlockBufferSize,
             Semaphore = _readerSemaphore,
             ProcessorStatus = ProcessorStatus,
-            FlushAfterWrite = false,
+            FlushAfterWrite = _flushAfterWrite,
         };
 
         RegisterProducer(_reader);
@@ -285,7 +270,11 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
     /// </summary>
     public async Task ProcessAsync()
     {
+        ArgumentNullException.ThrowIfNull(_reader);
+        ArgumentNullException.ThrowIfNull(_writer);
+        
         CopyTaskListProgressHelper.Start();
+        
         // 遍历任务列表
         for (var i = 0; i < CopyTaskList.Count; i++)
         {
@@ -328,16 +317,13 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
     {
         Console.Write($"ProcessorStatus: {Enum.GetName(typeof(ProcessorStatus), _processorStatus)}");
         _processorStatus = status;
-        try
+
+        if (_reader is not null && _writer is not null)
         {
             _reader.ProcessorStatus = _processorStatus;
             _writer.ProcessorStatus = _processorStatus;
         }
-        catch (NullReferenceException ex)
-        {
-            Debug.WriteLine($"[INFO] NullReferenceException at SetStatus(): {ex.Message}");
-            Debug.Write("Possible cause: _reader or _writer is not initialized yet.");
-        }
+        
         Console.Write($" -> {Enum.GetName(typeof(ProcessorStatus), _processorStatus)}\n\n");
     }
 

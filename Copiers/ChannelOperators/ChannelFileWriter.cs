@@ -2,12 +2,13 @@
 using Synx.Common.Enums;
 using Synx.Common.FileSystem.Interfaces;
 using Synx.Common.Models.ProducerConsumer.Channel;
+using Synx.Common.Progress.Enums;
 using Synx.FileCopier.Abstractions;
 using Synx.FileCopier.Structures;
 
 namespace Synx.FileCopier.Copiers.ChannelOperators;
 
-public class ChannelFileWriter : ChannelCopierOperatorBase, IChannelConsumer<BufferBlock>
+public sealed class ChannelFileWriter : ChannelCopierOperatorBase, IChannelConsumer<BufferBlock>
 {
     private bool _isFaulted;
     private long _writerPointer;

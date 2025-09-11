@@ -7,7 +7,7 @@ namespace Synx.FileCopier.Structures;
 /// <summary>
 /// 用于存放数据的缓冲区
 /// </summary>
-public class BufferBlock : IDisposable, IVerifiable, IReusable
+public class BufferBlock : IDisposable, IReusable
 {
     /// <summary>
     /// 数据
@@ -19,7 +19,6 @@ public class BufferBlock : IDisposable, IVerifiable, IReusable
         {
             _data = value;
             Length = value.Memory.Length;
-            Content = _data;
         }
     }
     private IMemoryOwner<byte> _data;
@@ -58,6 +57,4 @@ public class BufferBlock : IDisposable, IVerifiable, IReusable
     }
 
     public void Dispose() => Data?.Dispose();
-
-    public object Content { get; private set; }
 }

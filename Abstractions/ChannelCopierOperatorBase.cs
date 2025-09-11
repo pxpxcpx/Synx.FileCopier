@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Synx.Common.Enums;
 using Synx.Common.FileSystem.Interfaces;
 using Synx.Common.Models.ProducerConsumer;
+using Synx.Common.Progress.Enums;
 
 namespace Synx.FileCopier.Abstractions;
 
