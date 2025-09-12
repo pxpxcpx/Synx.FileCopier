@@ -1,4 +1,5 @@
-﻿using Synx.Common.Verification.Interfaces;
+﻿using Synx.Common.Progress.Enums;
+using Synx.Common.Verification.Interfaces;
 using Synx.FileCopier.Abstractions;
 
 namespace Synx.FileCopier.TaskList;
@@ -37,7 +38,7 @@ public class CopyTaskList<TSingleTask> : List<TSingleTask>, ICopyTaskList<TSingl
 
     public void RemoveTask(TSingleTask task) => Remove(task);
 
-    public List<TSingleTask> GetFailedTasks() => this.Where(t => t.IsFaulted).ToList();
+    public List<TSingleTask> GetFailedTasks() => this.Where(t => t.Status.HasFlag(ItemStatus.Error)).ToList();
 
     public void Reset()
     {

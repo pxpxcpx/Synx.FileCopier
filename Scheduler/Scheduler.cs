@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics;
 using Synx.Common;
 using Synx.Common.FileSystem.Structures;
+using Synx.Common.Progress.Enums;
 using Synx.FileCopier.Abstractions;
 
 namespace Synx.FileCopier.Scheduler;
@@ -244,7 +245,7 @@ public sealed class Scheduler<TList, TSingleTask>
                 // TODO
                 // BufferSize = bufferSize.Item3, BlockBufferSize = bufferSize.Item2, IoBufferSize = bufferSize.Item1,
                 // Progress = 0, 
-                IsCompleted = false, IsUserCanceled = false, IsFaulted = false, IsReady = true,
+                Status = ItemStatus.Ready
             };
             t.ResetStatus();
             _result.Add(t);

@@ -1,4 +1,5 @@
 ﻿using Synx.Common.FileSystem.Structures;
+using Synx.Common.Progress.Enums;
 
 namespace Synx.FileCopier.Abstractions;
 
@@ -8,13 +9,7 @@ public interface ICopyTask
     
     SingleFile Target { get; init; }
             
-    bool IsCompleted { get; set; }
-        
-    bool IsCanceled { get; set; }
-    
-    bool IsUserCanceled { get; set; }
-        
-    bool IsFaulted { get; set; }
+    ItemStatus Status { get; set; }
     
     int IoBufferSize { get; set; }
     int BlockBufferSize { get; set; }
@@ -23,8 +18,6 @@ public interface ICopyTask
     double Progress { get; set; }
     
     Exception? Exception { get; set; }
-    
-    bool IsReady { get; set; }
 
     void ResetStatus();
 }
