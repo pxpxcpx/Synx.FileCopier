@@ -15,7 +15,7 @@ public sealed class ChannelFileWriter : ChannelCopierOperatorBase, IChannelConsu
     public required bool FlushAfterWrite = false;
     // public bool IsCompleted;
     public ChannelReader<BufferBlock> DispatcherReader { get; set; }
-    public Action OnCompleted { get; set; } = delegate { };
+    public Action CompletedAction { get; set; } = delegate { };
     
     public ChannelFileWriter(){}
     public ChannelFileWriter(string target,
@@ -71,7 +71,7 @@ public sealed class ChannelFileWriter : ChannelCopierOperatorBase, IChannelConsu
                 if (ProcessorStatus is not (ProcessorStatus.Cancelled or ProcessorStatus.Paused)) 
                     Semaphore.Release();
                     
-                ProgressChanging(_writerPointer);
+                ProgressChanged(_writerPointer);
                 block.RemoveReference();
             }
         }
@@ -85,6 +85,6 @@ public sealed class ChannelFileWriter : ChannelCopierOperatorBase, IChannelConsu
         }
         
         // 所有写入完成
-        OnCompleted();
+        CompletedAction();
     }
 }

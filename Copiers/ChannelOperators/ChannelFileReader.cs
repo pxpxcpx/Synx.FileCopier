@@ -55,7 +55,7 @@ public sealed class ChannelFileReader : ChannelCopierOperatorBase, IChannelProdu
                 };
                 ReaderPointer += bytesRead;
 
-                ProgressChanging(ReaderPointer);
+                ProgressChanged(ReaderPointer);
                 // Console.WriteLine($"Read {bytesRead} bytes");
             }
             catch (TaskCanceledException ex)

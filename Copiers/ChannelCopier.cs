@@ -8,6 +8,7 @@ using Synx.Common.FileSystem.Providers.File;
 using Synx.Common.Models.ProducerConsumer.Channel;
 using Synx.Common.Progress;
 using Synx.Common.Progress.Enums;
+using Synx.Common.Progress.Handler;
 using Synx.Common.Utils;
 using Synx.FileCopier.Abstractions;
 using Synx.FileCopier.Copiers.ChannelOperators;
@@ -25,10 +26,9 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
     private ChannelFileReader? _reader;
     private ChannelFileWriter? _writer;
     
+    private int _processingIndex;
     public ICopyTask CopyTask { get; private set; }
     public CopyTaskList<ICopyTask> CopyTaskList { get; set; }
-    
-    private long _processingIndex;
     
     // 当前处理文件相关
     #region Task & File Info
@@ -64,25 +64,26 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
         private set => SetStatus(value);
     }
     
-    private float _intervalsPerSecond;
     public int TimeIntervalToUpdateProgress { get; init; } = 1000;
     public TimedNumericalProgressHelper ReaderProgressHelper { get; private set; }
     public TimedNumericalProgressHelper WriterProgressHelper { get; private set; }
-    public TimedNumericalProgressHelper CopyTaskListProgressHelper { get; private set; }
-    
-    public CopyTaskCompletedEventHandler OnCopyTaskCompleted { get; set; } = delegate { };
+
+    public event CopyTaskCompletedEventHandler? CopyTaskCompleted;
+    public event TimedNumericalProgressChangedEventHandler? ReaderProgressReported;
+    public event TimedNumericalProgressChangedEventHandler? WriterProgressReported;
 
     #endregion
 
     #endregion
     
-    public ChannelCopier(CopyTaskList<ICopyTask> copyCopyTaskList, bool flushAfterWrite = false)
+    public ChannelCopier(CopyTaskList<ICopyTask> copyCopyTaskList, 
+        CancellationTokenSource? cancellationTokenSource = null, bool flushAfterWrite = false)
     {
         CopyTask = copyCopyTaskList[0];
         CopyTaskList = copyCopyTaskList;
         _streamBufferSize = Definition.MiB * 8;
         
-        _cancellationTokenSource = new CancellationTokenSource();
+        _cancellationTokenSource = cancellationTokenSource ?? new CancellationTokenSource();
         _cancellationToken = _cancellationTokenSource.Token;
         _bufferPool = MemoryPool<byte>.Shared;
         _flushAfterWrite = flushAfterWrite;
@@ -91,30 +92,20 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
             (new UnboundedChannelOptions { SingleReader = true });
     }
     
-    public ChannelCopier(CopyTaskList<ICopyTask> copyCopyTaskList, TimedNumericalProgressHelper? progressHelper = null, bool flushAfterWrite = false) 
-        : this(copyCopyTaskList, flushAfterWrite)
+    public ChannelCopier(CopyTaskList<ICopyTask> copyCopyTaskList, 
+        TimedNumericalProgressChangedEventHandler? onReaderProgressReported, 
+        TimedNumericalProgressChangedEventHandler? onWriterProgressReported, 
+        CopyTaskCompletedEventHandler? copyTaskCompleted, 
+        int timeIntervalToUpdateProgress = 1000,
+        CancellationTokenSource? cancellationTokenSource = null, 
+        bool flushAfterWrite = false) 
+        : this(copyCopyTaskList, cancellationTokenSource, flushAfterWrite)
     {
+        TimeIntervalToUpdateProgress = timeIntervalToUpdateProgress;
+        ReaderProgressReported += onReaderProgressReported;
+        WriterProgressReported += onWriterProgressReported;
+        CopyTaskCompleted += copyTaskCompleted;
         InitializeProgressHelpers();
-        CopyTaskListProgressHelper = progressHelper ?? new TimedNumericalProgressHelper(
-            CopyTaskList.Count, 
-            TimeIntervalToUpdateProgress,
-            _ =>
-            {
-                Console.ForegroundColor = ConsoleColor.Blue;
-                Console.WriteLine($"[CopyTaskList] Processing Task {_processingIndex + 1}/{CopyTaskList.Count}");
-                Console.ResetColor();
-            },
-            (_, _) => { },
-            () => { });
-                
-        CopyTaskListProgressHelper.Reset();
-        CopyTaskListProgressHelper.Maximum = CopyTaskList.Count;
-    }
-    
-    public ChannelCopier(IFileSystem fileSystem, CopyTaskList<ICopyTask> copyCopyTaskList, TimedNumericalProgressHelper? progressHelper, bool flushAfterWrite = false) 
-        : this(copyCopyTaskList, progressHelper, flushAfterWrite)
-    {
-        _fileSystemProvider = fileSystem;
     }
     
     #region Pre-Processing & Initialization
@@ -161,7 +152,6 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
     
     private void CreateFileSafely()
     {
-        // TODO: 优化新建方式与检查
         var target = CopyTask.Target.Create()
                      ?? CopyTask.Target.Create(FileConflictResolution.New);
         
@@ -187,7 +177,8 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
             BlockBufferSize = CopyTask.BlockBufferSize,
             BufferPool = _bufferPool,
             Semaphore = _readerSemaphore,
-            ProcessorStatus = ProcessorStatus
+            CancellationToken = _cancellationToken,
+            ProcessorStatus = ProcessorStatus,
         };
         _writer = new ChannelFileWriter
         {
@@ -197,6 +188,7 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
             IoBufferSize = _streamBufferSize,
             BlockBufferSize = CopyTask.BlockBufferSize,
             Semaphore = _readerSemaphore,
+            CancellationToken = _cancellationToken,
             ProcessorStatus = ProcessorStatus,
             FlushAfterWrite = _flushAfterWrite,
         };
@@ -204,17 +196,17 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
         RegisterProducer(_reader);
         RegisterCustomer(_writer);
         
-        _reader.ProgressChanging += (x) =>
+        _reader.ProgressChanged += (p) =>
         {
-            _readerPointer = x;
+            _readerPointer = p;
             ReaderProgressHelper.SetCurrent(_readerPointer);
         };
-        _writer.ProgressChanging += (x) =>
+        _writer.ProgressChanged += (p) =>
         {
-            _writerPointer = x;
+            _writerPointer = p;
             WriterProgressHelper.SetCurrent(_writerPointer);
         };
-        _writer.OnCompleted += () =>
+        _writer.CompletedAction += () =>
         {
             ProcessorStatus = ProcessorStatus.Completed;
             CopyTask.Status = ItemStatus.Processed;
@@ -223,29 +215,32 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
     
     private void InitializeProgressHelpers()
     {
+        // ReaderProgressHelper = new TimedNumericalProgressHelper(
+        //     FileSize,
+        //     TimeIntervalToUpdateProgress,
+        //     _ => { },
+        //     (_, args) => Console.WriteLine($"[{args.Count * args.Interval/1000}s] " +
+        //                                    $"Rp: {args.Current}/{args.Maximum} - " +
+        //                                    $"{args.Progress} - {((long)args.Speed * (long)_intervalsPerSecond).ChangeAuto()}/s"),
+        //     () => { });
+        
         ReaderProgressHelper = new TimedNumericalProgressHelper(
             FileSize,
             TimeIntervalToUpdateProgress,
             _ => { },
-            (_, args) => Console.WriteLine($"[{args.Count * args.Interval/1000}s] " +
-                                           $"Rp: {args.Current}/{args.Maximum} - " +
-                                           $"{args.Progress} - {((long)args.Speed * (long)_intervalsPerSecond).ChangeAuto()}/s"),
+            ReaderProgressReported ?? delegate { },
             () => { });
-
+        
         WriterProgressHelper = new TimedNumericalProgressHelper(
             FileSize,
             TimeIntervalToUpdateProgress,
             _ => { },
-            (_, args) => Console.WriteLine($"[{args.Count * args.Interval/1000}s] " +
-                                           $"Wp: {args.Current}/{args.Maximum} - " +
-                                           $"{args.Progress} - {((long)args.Speed * (long)_intervalsPerSecond).ChangeAuto()}/s"),
+            WriterProgressReported ?? delegate { },
             () => { });
     }
 
     private void ResetProgressHelpers()
     {
-        _intervalsPerSecond = 1000 / (float)TimeIntervalToUpdateProgress;
-        
         ReaderProgressHelper.Reset();
         ReaderProgressHelper.ResetTimer();
         ReaderProgressHelper.Maximum = FileSize;
@@ -263,7 +258,6 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
     {
         ProcessorStatus = ProcessorStatus.Ready;
         CopyTask = newTask;
-        CopyTaskListProgressHelper.Current++;
         Console.WriteLine($"{newTask.Source.Path.Absolute}" +
                           $" -> {newTask.Target.Path.Absolute}" +
                           $"Real target: {_rFilePath}");
@@ -277,14 +271,12 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
         ArgumentNullException.ThrowIfNull(_reader);
         ArgumentNullException.ThrowIfNull(_writer);
         
-        CopyTaskListProgressHelper.Start();
-        
         // 遍历任务列表
         for (var i = 0; i < CopyTaskList.Count; i++)
         {
             if(i != 0)
-                OnCopyTaskCompleted.Invoke(this, 
-                    new CopyTaskCompletedEventArgs(CopyTask, CopyTask.Status, _processorStatus, CopyTaskList, i));
+                CopyTaskCompleted?.Invoke(this, 
+                    new CopyTaskCompletedEventArgs(CopyTask, CopyTask.Status, _processorStatus, CopyTaskList, _processingIndex));
             
             _processingIndex = i;
             ChangeTask(CopyTaskList[i]);
@@ -308,12 +300,11 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
             WriterProgressHelper.Stop();
             
             // 处理完成，更新CopyTask状态
-            CopyTask.Status = ItemStatus.Processed;
+            CopyTask.Status |= ItemStatus.Processed;
             CopyTaskList[i] = CopyTask;
         }
         
         Channel.Writer.Complete();
-        CopyTaskListProgressHelper.Stop();
         ProcessorStatus = ProcessorStatus.Completed;
     }
 
