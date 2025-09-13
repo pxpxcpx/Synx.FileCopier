@@ -2,13 +2,12 @@
 using System.Diagnostics;
 using System.Threading.Channels;
 using Synx.Common;
-using Synx.Common.Enums;
-using Synx.Common.FileSystem.Interfaces;
+using Synx.Common.FileSystem.Abstractions;
 using Synx.Common.FileSystem.Providers.File;
 using Synx.Common.Models.ProducerConsumer.Channel;
-using Synx.Common.Progress;
-using Synx.Common.Progress.Enums;
-using Synx.Common.Progress.Handler;
+using Synx.Common.Progressing;
+using Synx.Common.Progressing.Abstractions;
+using Synx.Common.Progressing.Handler;
 using Synx.Common.Utils;
 using Synx.FileCopier.Abstractions;
 using Synx.FileCopier.Copiers.ChannelOperators;

@@ -1,4 +1,4 @@
-﻿using Synx.Common.Progress.Enums;
+﻿using Synx.Common.Progressing.Abstractions;
 using Synx.FileCopier.Abstractions;
 
 namespace Synx.FileCopier.Events;

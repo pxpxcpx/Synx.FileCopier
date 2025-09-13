@@ -1,9 +1,8 @@
 ﻿using System.Buffers;
 using System.Diagnostics;
-using Synx.Common.Enums;
-using Synx.Common.FileSystem.Interfaces;
+using Synx.Common.FileSystem.Abstractions;
 using Synx.Common.Models.ProducerConsumer;
-using Synx.Common.Progress.Enums;
+using Synx.Common.Progressing.Abstractions;
 
 namespace Synx.FileCopier.Abstractions;
 

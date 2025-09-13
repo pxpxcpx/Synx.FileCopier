@@ -1,5 +1,5 @@
-﻿using Synx.Common.Progress.Enums;
-using Synx.Common.Verification.Interfaces;
+﻿using Synx.Common.Progressing.Abstractions;
+using Synx.Common.Verification.Abstractions;
 using Synx.FileCopier.Abstractions;
 
 namespace Synx.FileCopier.TaskList;

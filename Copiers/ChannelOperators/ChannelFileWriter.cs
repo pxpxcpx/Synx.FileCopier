@@ -1,8 +1,7 @@
 ﻿using System.Threading.Channels;
-using Synx.Common.Enums;
-using Synx.Common.FileSystem.Interfaces;
+using Synx.Common.FileSystem.Abstractions;
 using Synx.Common.Models.ProducerConsumer.Channel;
-using Synx.Common.Progress.Enums;
+using Synx.Common.Progressing.Abstractions;
 using Synx.FileCopier.Abstractions;
 using Synx.FileCopier.Structures;
 

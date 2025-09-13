@@ -1,4 +1,4 @@
-﻿using Synx.Common.Verification.Interfaces;
+﻿using Synx.Common.Verification.Abstractions;
 
 namespace Synx.FileCopier.Abstractions;
 

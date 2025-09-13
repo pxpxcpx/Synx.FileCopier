@@ -1,5 +1,5 @@
 ﻿using Synx.Common.FileSystem.Structures;
-using Synx.Common.Progress.Enums;
+using Synx.Common.Progressing.Abstractions;
 
 namespace Synx.FileCopier.Abstractions;
 
