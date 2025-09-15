@@ -1,4 +1,5 @@
-﻿using Synx.Common.Progressing.Abstractions;
+﻿using System.Security.Cryptography;
+using Synx.Common.Progressing.Abstractions;
 using Synx.Common.Verification.Abstractions;
 using Synx.FileCopier.Abstractions;
 
@@ -18,9 +19,9 @@ public class CopyTaskList<TSingleTask> : List<TSingleTask>, ICopyTaskList<TSingl
     public double Progress { get; set; }
     
     public VerifyMethod VerifyMethod { get; set; }
-    public IEncryptGenerator? EncryptGenerator { get; set; }
+    public HashAlgorithm? EncryptGenerator { get; set; }
 
-    public CopyTaskList(VerifyMethod verifyMethod, IEncryptGenerator? encryptGenerator = null)
+    public CopyTaskList(VerifyMethod verifyMethod, HashAlgorithm? encryptGenerator = null)
     {
         VerifyMethod = verifyMethod;
         EncryptGenerator = encryptGenerator;

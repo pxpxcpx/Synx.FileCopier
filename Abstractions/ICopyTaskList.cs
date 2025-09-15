@@ -1,4 +1,5 @@
-﻿using Synx.Common.Verification.Abstractions;
+﻿using System.Security.Cryptography;
+using Synx.Common.Verification.Abstractions;
 
 namespace Synx.FileCopier.Abstractions;
 
@@ -11,7 +12,7 @@ public interface ICopyTaskList<in TSingleTask> where TSingleTask : ICopyTask
     public double Progress { get; set; }
 
     public VerifyMethod VerifyMethod { get; set; }
-    public IEncryptGenerator? EncryptGenerator { get; set; }
+    public HashAlgorithm? EncryptGenerator { get; set; }
     
     public void AddTask(TSingleTask task);
     
