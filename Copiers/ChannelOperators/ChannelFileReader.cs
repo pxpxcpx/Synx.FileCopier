@@ -1,9 +1,8 @@
 ﻿using System.Buffers;
 using System.Diagnostics;
 using System.Threading.Channels;
-using Synx.Common.FileSystem.Abstractions;
+using Synx.Common.Abstractions;
 using Synx.Common.Models.ProducerConsumer.Channel;
-using Synx.Common.Progressing.Abstractions;
 using Synx.FileCopier.Abstractions;
 using Synx.FileCopier.Structures;
 

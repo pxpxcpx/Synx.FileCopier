@@ -1,5 +1,5 @@
-﻿using Synx.Common.FileSystem.Structures;
-using Synx.Common.Progressing.Abstractions;
+﻿using Synx.Common.Abstractions;
+using Synx.Common.IO.Structures;
 
 namespace Synx.FileCopier.Abstractions;
 

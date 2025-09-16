@@ -2,11 +2,10 @@
 using System.Diagnostics;
 using System.Threading.Channels;
 using Synx.Common;
-using Synx.Common.FileSystem.Abstractions;
-using Synx.Common.FileSystem.Providers.File;
+using Synx.Common.Abstractions;
+using Synx.Common.IO.Providers.File;
 using Synx.Common.Models.ProducerConsumer.Channel;
 using Synx.Common.Progressing;
-using Synx.Common.Progressing.Abstractions;
 using Synx.Common.Progressing.Handler;
 using Synx.Common.Utils;
 using Synx.FileCopier.Abstractions;

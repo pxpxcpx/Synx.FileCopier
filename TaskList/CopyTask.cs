@@ -1,6 +1,6 @@
 ﻿using Synx.Common;
-using Synx.Common.FileSystem.Structures;
-using Synx.Common.Progressing.Abstractions;
+using Synx.Common.Abstractions;
+using Synx.Common.IO.Structures;
 using Synx.FileCopier.Abstractions;
 
 namespace Synx.FileCopier.TaskList;

@@ -1,6 +1,6 @@
-﻿using Synx.Common.FileSystem.Structures;
+﻿using Synx.Common.Abstractions;
+using Synx.Common.IO.Structures;
 using Synx.Common.Verification;
-using Synx.Common.Verification.Abstractions;
 
 namespace Synx.FileCopier.Verifier;
 

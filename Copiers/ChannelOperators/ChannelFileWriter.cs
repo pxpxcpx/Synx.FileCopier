@@ -1,15 +1,13 @@
 ﻿using System.Threading.Channels;
-using Synx.Common.FileSystem.Abstractions;
+using Synx.Common.Abstractions;
 using Synx.Common.Models.ProducerConsumer.Channel;
-using Synx.Common.Progressing.Abstractions;
 using Synx.FileCopier.Abstractions;
 using Synx.FileCopier.Structures;
 
 namespace Synx.FileCopier.Copiers.ChannelOperators;
 
 public sealed class ChannelFileWriter : ChannelCopierOperatorBase, IChannelConsumer<BufferBlock>
-{
-    private bool _isFaulted;
+{ 
     private long _writerPointer;
     public required bool FlushAfterWrite = false;
     // public bool IsCompleted;
@@ -40,13 +38,11 @@ public sealed class ChannelFileWriter : ChannelCopierOperatorBase, IChannelConsu
             {
                 // 光标移动
                 fs.Seek(block.Position, SeekOrigin.Begin);
+                
                 // Slice简化
-                await fs.WriteAsync(block.Data.Memory[..block.Length])
-                    .AsTask()
-                    .ContinueWith(_ =>
-                    {
-                        _writerPointer += block.Length;
-                    });
+                await fs.WriteAsync(block.Data.Memory[..block.Length]);
+                _writerPointer += block.Length;
+                
                 if (_writerPointer == FileSize)
                     break;
             }

@@ -1,5 +1,4 @@
 ﻿using System.Security.Cryptography;
-using Synx.Common.Verification.Abstractions;
 
 namespace Synx.FileCopier.Abstractions;
 
