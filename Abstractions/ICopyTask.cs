@@ -1,13 +1,13 @@
 ﻿using Synx.Common.Abstractions;
-using Synx.Common.IO.Structures;
+using Synx.Common.IO;
 
 namespace Synx.FileCopier.Abstractions;
 
 public interface ICopyTask
 {
-    SingleFile Source { get; init; }
+    LocalFile Source { get; init; }
     
-    SingleFile Target { get; init; }
+    LocalFile Target { get; init; }
             
     ItemStatus Status { get; set; }
     

@@ -1,7 +1,7 @@
 ﻿using System.Diagnostics;
 using Synx.Common;
 using Synx.Common.Abstractions;
-using Synx.Common.IO.Structures;
+using Synx.Common.IO;
 using Synx.FileCopier.Abstractions;
 
 namespace Synx.FileCopier.Scheduler;
@@ -207,8 +207,8 @@ public sealed class Scheduler<TList, TSingleTask>
         {
             var sourcePath = cp.Key;
             var targetPath = cp.Value;
-            SingleFile sf = new SingleFile(sourcePath);
-            SingleFile tf = new SingleFile(targetPath);
+            LocalFile sf = new LocalFile(sourcePath);
+            LocalFile tf = new LocalFile(targetPath);
 
             // 尝试获取信息
             try

@@ -1,5 +1,5 @@
 ﻿using Synx.Common.Abstractions;
-using Synx.Common.IO.Structures;
+using Synx.Common.IO;
 using Synx.Common.Verification;
 
 namespace Synx.FileCopier.Verifier;

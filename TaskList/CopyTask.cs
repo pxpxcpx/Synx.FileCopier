@@ -1,14 +1,14 @@
 ﻿using Synx.Common;
 using Synx.Common.Abstractions;
-using Synx.Common.IO.Structures;
+using Synx.Common.IO;
 using Synx.FileCopier.Abstractions;
 
 namespace Synx.FileCopier.TaskList;
 
 public record CopyTask : ICopyTask
 {
-    public SingleFile Source { get; init; }
-    public SingleFile Target { get; init; }
+    public LocalFile Source { get; init; }
+    public LocalFile Target { get; init; }
 
     public ItemStatus Status { get; set; }
     public Exception? Exception { get; set; }
@@ -18,7 +18,7 @@ public record CopyTask : ICopyTask
     public int BufferSize { get; set; } = Definition.DefaultBufferSize;
     public double Progress { get; set; }
 
-    public CopyTask(SingleFile source, SingleFile target,
+    public CopyTask(LocalFile source, LocalFile target,
         int ioBufferSize, int blockBufferSize, int bufferSize)
     {
         Source = source;
