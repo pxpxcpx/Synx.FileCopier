@@ -1,7 +1,7 @@
 ﻿using System.Buffers;
 using System.Diagnostics;
 using Synx.Common.Abstractions;
-using Synx.Common.Models.ProducerConsumer;
+using Synx.Common.ComponentModel.ProducerConsumer;
 
 namespace Synx.FileCopier.Abstractions;
 

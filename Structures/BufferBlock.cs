@@ -1,5 +1,5 @@
 ﻿using System.Buffers;
-using Synx.Common.Models;
+using Synx.Common.ComponentModel;
 using Synx.FileCopier.Abstractions;
 
 namespace Synx.FileCopier.Structures;

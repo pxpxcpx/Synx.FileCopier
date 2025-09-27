@@ -1,6 +1,6 @@
 ﻿using System.Threading.Channels;
 using Synx.Common.Abstractions;
-using Synx.Common.Models.ProducerConsumer.Channel;
+using Synx.Common.ComponentModel.ProducerConsumer.Channel;
 using Synx.FileCopier.Abstractions;
 using Synx.FileCopier.Structures;
 
