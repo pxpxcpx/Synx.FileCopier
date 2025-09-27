@@ -213,15 +213,6 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
     
     private void InitializeProgressHelpers()
     {
-        // ReaderProgressHelper = new TimedNumericalProgressHelper(
-        //     FileSize,
-        //     TimeIntervalToUpdateProgress,
-        //     _ => { },
-        //     (_, args) => Console.WriteLine($"[{args.Count * args.Interval/1000}s] " +
-        //                                    $"Rp: {args.Current}/{args.Maximum} - " +
-        //                                    $"{args.Progress} - {((long)args.Speed * (long)_intervalsPerSecond).ChangeAuto()}/s"),
-        //     () => { });
-        
         ReaderProgressHelper = new TimedNumericalProgressHelper(
             FileSize,
             TimeIntervalToUpdateProgress,

@@ -67,7 +67,6 @@ public sealed class ChannelFileWriter : ChannelCopierOperatorBase, IChannelConsu
                     Semaphore.Release();
                     
                 ProgressChanged(_writerPointer);
-                block.RemoveReference();
             }
         }
         

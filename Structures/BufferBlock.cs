@@ -1,60 +1,29 @@
 ﻿using System.Buffers;
-using Synx.Common.ComponentModel;
-using Synx.FileCopier.Abstractions;
 
 namespace Synx.FileCopier.Structures;
 
 /// <summary>
 /// 用于存放数据的缓冲区
 /// </summary>
-public class BufferBlock : IDisposable, IReusable
+public readonly struct BufferBlock(IMemoryOwner<byte> data, long position, int length) : IDisposable
 {
     /// <summary>
     /// 数据
     /// </summary>
-    public IMemoryOwner<byte> Data
-    {
-        get => _data;
-        init
-        {
-            _data = value;
-            Length = value.Memory.Length;
-        }
-    }
-    private IMemoryOwner<byte> _data;
+    public readonly IMemoryOwner<byte> Data = data;
     
     /// <summary>
     /// 起始位置指针，包含起始位
     /// </summary>
-    public long Position;
+    public readonly long Position = position;
     
     /// <summary>
     /// 长度，包含头尾
     /// </summary>
-    public int Length;
-    
-    public string Result { get; set; }
+    public readonly int Length = length;
 
-    public int ReferenceCount
-    {
-        get => _referenceCount;
-        private set => _referenceCount = value;
-    }
-
-    private int _referenceCount;
-
-    public int AddReference() => ReferenceCount++;
-
-    public int RemoveReference()
-    {
-        if (Interlocked.Decrement(ref _referenceCount) == 0)
-        {
-            Console.WriteLine("Buffer disposed.");
-            this.Dispose();
-        }
-        // Console.Error.WriteLine($"Try released: {_referenceCount}");
-        return _referenceCount;
-    }
-
+    /// <summary>
+    /// 释放资源
+    /// </summary>
     public void Dispose() => Data?.Dispose();
 }

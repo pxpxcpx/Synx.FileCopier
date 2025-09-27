@@ -10,8 +10,6 @@ namespace Synx.FileCopier.Copiers.ChannelOperators;
 
 public sealed class ChannelFileReader : ChannelCopierOperatorBase, IChannelProducer<BufferBlock>
 {
-    private bool _isFaulted;
-    
     public ChannelWriter<BufferBlock> DispatcherWriter { get; set; }
     public long ReaderPointer { get; set; }
 
@@ -35,22 +33,21 @@ public sealed class ChannelFileReader : ChannelCopierOperatorBase, IChannelProdu
             FileAccess.Read,
             FileShare.Read,
             IoBufferSize)!;
+        
+        // 一个文件只申请一次内存
+        var buffer = BufferPool.Rent(BlockBufferSize);
+        
         while (true)
         {
             await Semaphore.WaitAsync();
-            var buffer = BufferPool.Rent(BlockBufferSize);
             BufferBlock task;
+            
             try
             {
-                int bytesRead = await fs.ReadAsync(buffer.Memory, CancellationToken);
-                if (bytesRead == 0 || _isFaulted) break;
+                var bytesRead = await fs.ReadAsync(buffer.Memory, CancellationToken);
+                if (bytesRead == 0 ) break;
 
-                task = new BufferBlock
-                {
-                    Data = buffer,
-                    Position = ReaderPointer,
-                    Length = bytesRead
-                };
+                task = new BufferBlock(buffer, ReaderPointer, bytesRead);
                 ReaderPointer += bytesRead;
 
                 ProgressChanged(ReaderPointer);
@@ -58,18 +55,15 @@ public sealed class ChannelFileReader : ChannelCopierOperatorBase, IChannelProdu
             }
             catch (TaskCanceledException ex)
             {
-                _isFaulted = true;
-                ProcessorStatus = ProcessorStatus.Paused;
-                Debug.WriteLine($"[INFO] (Replicator)FileReader: Replication was canceled: {ex.Message}");
+                MarkAsError($"[INFO] (Replicator)FileReader: Replication was canceled: {ex.Message}");
                 break;
             }
             catch (Exception ex)
             {
-                _isFaulted = true;
-                ProcessorStatus = ProcessorStatus.Paused;
-                Debug.WriteLine($"[ERR] (Replicator)FileReader: Error while reading file: {ex.Message}");
+                MarkAsError($"[ERR] (Replicator)FileReader: Error while reading file: {ex.Message}");
                 break;
             }
+            
             await DispatcherWriter.WriteAsync(task);
         }
     }

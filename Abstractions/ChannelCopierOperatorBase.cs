@@ -22,7 +22,7 @@ public abstract class ChannelCopierOperatorBase : IPcmOperator
     // TODO：更好的进度汇报方式
     public ProcessorStatus ProcessorStatus { get; set; } = ProcessorStatus.Ready;
     public Action<long> ProgressChanged { get; set; } = delegate { };
-    public Action MarkAsErrorAction { get; set; } = delegate { };
+    public Action<string> MarkAsErrorAction { get; set; } = delegate { };
     
 
     protected ChannelCopierOperatorBase(){}
@@ -31,5 +31,6 @@ public abstract class ChannelCopierOperatorBase : IPcmOperator
     {
         ProcessorStatus = ProcessorStatus.Paused;
         Debug.WriteLine(message);
+        MarkAsErrorAction.Invoke(message);
     }
 }
