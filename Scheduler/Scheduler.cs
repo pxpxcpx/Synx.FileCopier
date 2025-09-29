@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics;
 using Synx.Common;
 using Synx.Common.Abstractions;
+using Synx.Common.ComponentModel;
 using Synx.Common.IO;
 using Synx.FileCopier.Abstractions;
 
@@ -14,7 +15,7 @@ namespace Synx.FileCopier.Scheduler;
 /// </summary>
 public sealed class Scheduler<TList, TSingleTask> 
     where TList : List<TSingleTask>, ICopyTaskList<TSingleTask>, new()
-    where TSingleTask: ICopyTask, new()
+    where TSingleTask: class, ICopyTask, IFactory<TSingleTask>
 {
     /// <summary>
     /// 结果
@@ -44,11 +45,11 @@ public sealed class Scheduler<TList, TSingleTask>
 
     /// <summary>
     /// 获取缓冲区的函数
-    /// 默认为内建的<see cref="CalculateBufferSize"/>
+    /// 默认为内建的<see cref="Default4KBufferSize"/>
     /// 要求返回依次为(int) ioBufferSize, (int) blockBufferSize, (int) totalBufferSize
     /// </summary>
-    public Func<long, bool, (int, int, int)> CalculateBufferSizeFunc { get; init; } = CalculateBufferSize;
-    
+    public Func<long, bool, (int, int, int)> CalculateBufferSizeFunc { get; init; } = Default4KBufferSize;
+
     /// <summary>
     /// 全局共享的最大缓冲区容量；
     /// 可用于控制一个块的大小以及单个复制器的大小，单位MiB
@@ -86,7 +87,7 @@ public sealed class Scheduler<TList, TSingleTask>
     /// <param name="ignored">文件大小，将被忽略</param>
     /// <param name="isIoEqualsToBlock">控制IO是否与Block缓冲区等大，将被忽略</param>
     /// <returns></returns>
-    public static (int, int, int) Default4KBufferSize(long? ignored = 0, bool? isIoEqualsToBlock = false) 
+    public static (int, int, int) Default4KBufferSize(long ignored = 0, bool isIoEqualsToBlock = false) 
         => (4096, 4096, 4096);
     
     /// <summary>
@@ -99,7 +100,7 @@ public sealed class Scheduler<TList, TSingleTask>
     /// <param name="bufferSize">固定的缓冲区大小</param>
     /// <param name="isIoEqualsToBlock">控制IO是否与Block缓冲区等大，将被忽略</param>
     /// <returns></returns>
-    public static (int, int, int) BufferSize(long bufferSize, bool? isIoEqualsToBlock = false)
+    public static (int, int, int) BufferSize(long bufferSize, bool isIoEqualsToBlock = true)
         => ((int, int, int))(bufferSize, bufferSize, bufferSize);
     
     /// <summary>
@@ -207,8 +208,8 @@ public sealed class Scheduler<TList, TSingleTask>
         {
             var sourcePath = cp.Key;
             var targetPath = cp.Value;
-            LocalFile sf = new LocalFile(sourcePath);
-            LocalFile tf = new LocalFile(targetPath);
+            var sf = new LocalFile(sourcePath);
+            var tf = new LocalFile(targetPath);
 
             // 尝试获取信息
             try
@@ -239,14 +240,7 @@ public sealed class Scheduler<TList, TSingleTask>
             // 获取缓冲区
             var bufferSize = CalculateBufferSizeFunc(sf.Size ?? 0, false);
             // 新建并添加任务
-            var t = new TSingleTask()
-            {
-                Source = sf, Target = tf,
-                // TODO
-                // BufferSize = bufferSize.Item3, BlockBufferSize = bufferSize.Item2, IoBufferSize = bufferSize.Item1,
-                // Progress = 0, 
-                Status = ItemStatus.Ready
-            };
+            var t = TSingleTask.Create(sf, tf, bufferSize.Item1, bufferSize.Item2, bufferSize.Item3);
             t.ResetStatus();
             _result.Add(t);
             

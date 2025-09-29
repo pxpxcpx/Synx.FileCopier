@@ -13,7 +13,7 @@ public interface ICopyTask
     
     int IoBufferSize { get; set; }
     int BlockBufferSize { get; set; }
-    int BufferSize { get; set; }
+    int TotalBufferSize { get; set; }
     
     double Progress { get; set; }
     

@@ -16,7 +16,7 @@ using Synx.FileCopier.TaskList;
 
 namespace Synx.FileCopier.Copiers;
 
-public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWriter, BufferBlock>, ICopier
+public sealed class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWriter, BufferBlock>, ICopier
 {
     #region Fields & Properties
 
@@ -31,7 +31,7 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
     // 当前处理文件相关
     #region Task & File Info
 
-    private string _rFilePath = string.Empty;
+    private string _sFilePath = string.Empty;
     private long FileSize { get; set; }
     private long _readerPointer;
     private long _writerPointer;
@@ -137,14 +137,14 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
             throw new Exception("[ERR] Copier: Error while pre-processing\n", ex);
         }
         
-        if (FileSize <= 0 || CopyTask.BufferSize <= 0 || CopyTask.BlockBufferSize <= 0)
+        if (FileSize <= 0 || CopyTask.TotalBufferSize <= 0 || CopyTask.BlockBufferSize <= 0)
         {
             var ex = new FileLoadException("[ERR] Copier: File size or buffer is zero or negative.");
             MarkAsError(ex);
             return;
         }
         
-        _blockCount = CopyTask.BufferSize / CopyTask.BlockBufferSize;
+        _blockCount = CopyTask.TotalBufferSize / CopyTask.BlockBufferSize;
         _readerSemaphore = new SemaphoreSlim(0, _blockCount);
     }
     
@@ -160,7 +160,7 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
             throw ex;
         }
         
-        _rFilePath = target.Path.Absolute;
+        _sFilePath = target.Path.Absolute;
         target.Refresh();
     }
 
@@ -180,7 +180,7 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
         };
         _writer = new ChannelFileWriter
         {
-            Path = _rFilePath,
+            Path = _sFilePath,
             FileSize = FileSize,
             FileSystemProvider = _fileSystemProvider,
             IoBufferSize = _streamBufferSize,
@@ -249,7 +249,7 @@ public class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWri
         CopyTask = newTask;
         Console.WriteLine($"{newTask.Source.Path.Absolute}" +
                           $" -> {newTask.Target.Path.Absolute}" +
-                          $"Real target: {_rFilePath}");
+                          $"Standardized target: {_sFilePath}");
     }
     
     /// <summary>
