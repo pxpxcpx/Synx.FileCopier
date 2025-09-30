@@ -11,8 +11,7 @@ using Synx.Common.Utils;
 using Synx.FileCopier.Abstractions;
 using Synx.FileCopier.Copiers.ChannelOperators;
 using Synx.FileCopier.Events;
-using Synx.FileCopier.Structures;
-using Synx.FileCopier.TaskList;
+using Synx.FileCopier.Models;
 
 namespace Synx.FileCopier.Copiers;
 

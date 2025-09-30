@@ -2,7 +2,7 @@
 using Synx.Common.Abstractions;
 using Synx.FileCopier.Abstractions;
 
-namespace Synx.FileCopier.TaskList;
+namespace Synx.FileCopier.Models;
 
 /// <summary>
 /// 复制任务列表

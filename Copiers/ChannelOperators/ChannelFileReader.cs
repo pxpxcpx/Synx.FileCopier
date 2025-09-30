@@ -4,7 +4,7 @@ using System.Threading.Channels;
 using Synx.Common.Abstractions;
 using Synx.Common.ComponentModel.ProducerConsumer.Channel;
 using Synx.FileCopier.Abstractions;
-using Synx.FileCopier.Structures;
+using Synx.FileCopier.Models;
 
 namespace Synx.FileCopier.Copiers.ChannelOperators;
 
