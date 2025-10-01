@@ -1,4 +1,5 @@
 ﻿using Synx.Common.Abstractions;
+using Synx.Common.ComponentModel;
 using Synx.Common.IO;
 
 namespace Synx.FileCopier.Abstractions;

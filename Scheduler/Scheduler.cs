@@ -48,7 +48,7 @@ public sealed class Scheduler<TList, TSingleTask>
     /// 默认为内建的<see cref="Default4KBufferSize"/>
     /// 要求返回依次为(int) ioBufferSize, (int) blockBufferSize, (int) totalBufferSize
     /// </summary>
-    public Func<long, bool, (int, int, int)> CalculateBufferSizeFunc { get; init; } = Default4KBufferSize;
+    public Func<long, bool, (int, int, int)> CalculateBufferSizeFunc { get; init; } = CalculateBufferSize;
 
     /// <summary>
     /// 全局共享的最大缓冲区容量；
@@ -65,19 +65,19 @@ public sealed class Scheduler<TList, TSingleTask>
     /// <summary>
     /// 多线程启用时分配的线程数量，将影响到单个复制器的容量
     /// </summary>
-    public int ThreadCount { get; set; }
+    public int NumberOfThreads { get; set; }
     
     public Scheduler(Dictionary<CPath, CPath> sourceTargetPair,
                      long maxBufferSize = Definition.DefaultBufferSize, 
                      bool enableMultiThread = true,
-                     int threadCount = 1)
+                     int numberOfThreads = 1)
     {
         TaskList = new TList();
         TaskLists = [];
         MaxBufferSize = maxBufferSize;
         SourceTargetPair = sourceTargetPair;
         EnableMultiThread = enableMultiThread;
-        ThreadCount = threadCount;
+        NumberOfThreads = numberOfThreads;
     }
 
     /// <summary>
@@ -262,20 +262,20 @@ public sealed class Scheduler<TList, TSingleTask>
     public IEnumerable<TList> ScheduleTask()
     {
         // 非法输入或未启用多线程时，返回单个任务列表
-        if (ThreadCount <= 0 || ThreadCount >= Environment.ProcessorCount || !EnableMultiThread)
+        if (NumberOfThreads <= 0 || NumberOfThreads >= Environment.ProcessorCount || !EnableMultiThread)
         {
-            ThreadCount = 1;
+            NumberOfThreads = 1;
             return TaskLists = [TaskList];
         }
-        if (ThreadCount >= TaskList.Count)
+        if (NumberOfThreads >= TaskList.Count)
         {
-            ThreadCount = TaskList.Count;
+            NumberOfThreads = TaskList.Count;
         }
         
-        var listScheduled = new TList[ThreadCount];
+        var listScheduled = new TList[NumberOfThreads];
         var ordered = TaskList.OrderBy(x => x.Source.Size);
         
-        for(int i = 0; i < ThreadCount; i++)
+        for(int i = 0; i < NumberOfThreads; i++)
         {
             var subList = new TList
             {
@@ -286,7 +286,7 @@ public sealed class Scheduler<TList, TSingleTask>
         var current = 0;
         foreach (var singleTask in ordered)
         {
-            if (current == ThreadCount) current = 0;
+            if (current == NumberOfThreads) current = 0;
             listScheduled[current].AddTask(singleTask);
             current++;
         }

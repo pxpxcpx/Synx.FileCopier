@@ -7,8 +7,8 @@ using Synx.FileCopier.Models;
 namespace Synx.FileCopier.Copiers.ChannelOperators;
 
 public sealed class ChannelFileWriter : ChannelCopierOperatorBase, IChannelConsumer<BufferBlock>
-{ 
-    private long _writerPointer;
+{
+    public long WriterPointer { get; private set; }
     public required bool FlushAfterWrite = false;
     // public bool IsCompleted;
     public ChannelReader<BufferBlock> DispatcherReader { get; set; }
@@ -31,19 +31,19 @@ public sealed class ChannelFileWriter : ChannelCopierOperatorBase, IChannelConsu
             FileMode.Create,
             FileAccess.Write,
             FileShare.None,
-            IoBufferSize)!;
+            IoBufferSize,
+            FileOptions.Asynchronous | FileOptions.SequentialScan)!;
         await foreach (var block in DispatcherReader.ReadAllAsync())
         {
             try
             {
-                // 光标移动
                 fs.Seek(block.Position, SeekOrigin.Begin);
                 
                 // Slice简化
                 await fs.WriteAsync(block.Data.Memory[..block.Length]);
-                _writerPointer += block.Length;
+                WriterPointer += block.Length;
                 
-                if (_writerPointer == FileSize)
+                if (WriterPointer == FileSize)
                     break;
             }
             catch (TaskCanceledException ex)
@@ -65,8 +65,6 @@ public sealed class ChannelFileWriter : ChannelCopierOperatorBase, IChannelConsu
             {
                 if (ProcessorStatus is not (ProcessorStatus.Cancelled or ProcessorStatus.Paused)) 
                     Semaphore.Release();
-                    
-                ProgressChanged(_writerPointer);
             }
         }
         

@@ -35,7 +35,13 @@ public sealed class ChannelFileReader : ChannelCopierOperatorBase, IChannelProdu
             IoBufferSize)!;
         
         // 一个文件只申请一次内存
-        var buffer = BufferPool.Rent(BlockBufferSize);
+        var blockCount = TotalBufferSize / BlockBufferSize;
+        var buffers = new IMemoryOwner<byte>[blockCount];
+        var currentBufferIndex = 0;
+        for (var i = 0; i < buffers.Length; i++)
+        {
+            buffers[i] = BufferPool.Rent(BlockBufferSize);
+        }
         
         while (true)
         {
@@ -44,14 +50,14 @@ public sealed class ChannelFileReader : ChannelCopierOperatorBase, IChannelProdu
             
             try
             {
+                var buffer = buffers[currentBufferIndex];
+                currentBufferIndex = (currentBufferIndex + 1) % blockCount;
+                
                 var bytesRead = await fs.ReadAsync(buffer.Memory, CancellationToken);
                 if (bytesRead == 0 ) break;
 
                 task = new BufferBlock(buffer, ReaderPointer, bytesRead);
                 ReaderPointer += bytesRead;
-
-                ProgressChanged(ReaderPointer);
-                // Console.WriteLine($"Read {bytesRead} bytes");
             }
             catch (TaskCanceledException ex)
             {
@@ -65,6 +71,11 @@ public sealed class ChannelFileReader : ChannelCopierOperatorBase, IChannelProdu
             }
             
             await DispatcherWriter.WriteAsync(task);
+        }
+
+        foreach (var buffer in buffers)
+        {
+            buffer.Dispose();
         }
     }
 }
