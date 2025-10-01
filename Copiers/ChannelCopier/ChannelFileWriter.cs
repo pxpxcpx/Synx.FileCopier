@@ -3,9 +3,9 @@ using Synx.Common.Abstractions;
 using Synx.Common.ComponentModel.ProducerConsumer.Channel;
 using Synx.FileCopier.Models;
 
-namespace Synx.FileCopier.Copiers.ChannelOperators;
+namespace Synx.FileCopier.Copiers.ChannelCopier;
 
-public sealed class ChannelFileWriter : ChannelCopierOperatorBase, IChannelConsumer<BufferBlock>
+public sealed class ChannelFileWriter : ChannelCopierUnitBase, IChannelConsumer<BufferBlock>
 {
     public long WriterPointer { get; private set; }
     public required bool FlushAfterWrite = false;
@@ -37,8 +37,6 @@ public sealed class ChannelFileWriter : ChannelCopierOperatorBase, IChannelConsu
             try
             {
                 fs.Seek(block.Position, SeekOrigin.Begin);
-                
-                // Slice简化
                 await fs.WriteAsync(block.Data.Memory[..block.Length]);
                 WriterPointer += block.Length;
                 

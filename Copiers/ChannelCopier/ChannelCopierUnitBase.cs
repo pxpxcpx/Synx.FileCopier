@@ -3,9 +3,9 @@ using System.Diagnostics;
 using Synx.Common.Abstractions;
 using Synx.Common.ComponentModel.ProducerConsumer;
 
-namespace Synx.FileCopier.Copiers.ChannelOperators;
+namespace Synx.FileCopier.Copiers.ChannelCopier;
 
-public abstract class ChannelCopierOperatorBase : IPcmOperator
+public abstract class ChannelCopierUnitBase : IPcmUnit
 {
     public required IFileSystem FileSystemProvider { get; init; }
     public required string Path { get; set; }
@@ -23,7 +23,7 @@ public abstract class ChannelCopierOperatorBase : IPcmOperator
     public Action<string> MarkAsErrorAction { get; set; } = delegate { };
     
 
-    protected ChannelCopierOperatorBase(){}
+    protected ChannelCopierUnitBase(){}
     
     protected void MarkAsError(string message)
     {

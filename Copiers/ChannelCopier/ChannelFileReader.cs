@@ -1,21 +1,23 @@
 ﻿using System.Buffers;
-using System.Diagnostics;
 using System.Threading.Channels;
 using Synx.Common.Abstractions;
 using Synx.Common.ComponentModel.ProducerConsumer.Channel;
 using Synx.FileCopier.Models;
 
-namespace Synx.FileCopier.Copiers.ChannelOperators;
+namespace Synx.FileCopier.Copiers.ChannelCopier;
 
-public sealed class ChannelFileReader : ChannelCopierOperatorBase, IChannelProducer<BufferBlock>
+public sealed class ChannelFileReader : ChannelCopierUnitBase, IChannelProducer<BufferBlock>
 {
     public ChannelWriter<BufferBlock> DispatcherWriter { get; set; }
     public long ReaderPointer { get; set; }
 
-    public ChannelFileReader(){}
-    public ChannelFileReader(string source, 
-        IFileSystem fileSystemProvider, 
-        ChannelWriter<BufferBlock> channelWriter, 
+    public ChannelFileReader()
+    {
+    }
+
+    public ChannelFileReader(string source,
+        IFileSystem fileSystemProvider,
+        ChannelWriter<BufferBlock> channelWriter,
         MemoryPool<byte> bufferPool)
     {
         Path = source;
@@ -23,16 +25,17 @@ public sealed class ChannelFileReader : ChannelCopierOperatorBase, IChannelProdu
         DispatcherWriter = channelWriter;
         BufferPool = bufferPool;
     }
-    
+
     public async Task ReadAsync()
     {
-        await using var fs = 
+        await using var fs =
             FileSystemProvider.Open(Path,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.Read,
-            IoBufferSize)!;
-        
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.None,
+                IoBufferSize,
+                FileOptions.Asynchronous | FileOptions.SequentialScan)!;
+
         // 一个文件只申请一次内存
         var blockCount = TotalBufferSize / BlockBufferSize;
         var buffers = new IMemoryOwner<byte>[blockCount];
@@ -41,19 +44,20 @@ public sealed class ChannelFileReader : ChannelCopierOperatorBase, IChannelProdu
         {
             buffers[i] = BufferPool.Rent(BlockBufferSize);
         }
-        
+
         while (true)
         {
             await Semaphore.WaitAsync();
             BufferBlock task;
-            
+
             try
             {
                 var buffer = buffers[currentBufferIndex];
                 currentBufferIndex = (currentBufferIndex + 1) % blockCount;
-                
-                var bytesRead = await fs.ReadAsync(buffer.Memory, CancellationToken);
-                if (bytesRead == 0 ) break;
+
+                var bytesRead = await fs.ReadAsync(buffer.Memory);
+                if (bytesRead == 0)
+                    break;
 
                 task = new BufferBlock(buffer, ReaderPointer, bytesRead);
                 ReaderPointer += bytesRead;

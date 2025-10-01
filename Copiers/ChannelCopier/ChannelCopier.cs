@@ -1,27 +1,25 @@
 ﻿using System.Buffers;
 using System.Diagnostics;
 using System.Threading.Channels;
-using Synx.Common;
 using Synx.Common.Abstractions;
-using Synx.Common.ComponentModel.ProducerConsumer.Channel;
 using Synx.Common.IO.Providers.File;
 using Synx.Common.Progressing;
 using Synx.Common.Progressing.Handler;
 using Synx.Common.Utils;
-using Synx.FileCopier.Copiers.ChannelOperators;
 using Synx.FileCopier.Events;
 using Synx.FileCopier.Models;
 using Timer = System.Timers.Timer;
 
-namespace Synx.FileCopier.Copiers;
+namespace Synx.FileCopier.Copiers.ChannelCopier;
 
-public sealed class ChannelCopier : ChannelDispatcher<ChannelFileReader, ChannelFileWriter, BufferBlock>, ICopier
+public sealed class ChannelCopier : ICopier
 {
     #region Fields & Properties
 
     private readonly IFileSystem _fileSystemProvider = SingleFileSystem.Instance;
-    private ChannelFileReader? _reader;
-    private ChannelFileWriter? _writer;
+    public Channel<BufferBlock> Channel { get; set; }
+    private ChannelFileReader? _fileReader;
+    private ChannelFileWriter? _fileWriter;
 
     private int _processingIndex;
     public ICopyTask CopyTask { get; private set; }
@@ -72,11 +70,11 @@ public sealed class ChannelCopier : ChannelDispatcher<ChannelFileReader, Channel
 
     #endregion
 
-    public ChannelCopier(CopyTaskList<ICopyTask> copyCopyTaskList,
+    public ChannelCopier(CopyTaskList<ICopyTask> copyTaskList,
         CancellationTokenSource? cancellationTokenSource = null, bool flushAfterWrite = false)
     {
-        CopyTask = copyCopyTaskList[0];
-        CopyTaskList = copyCopyTaskList;
+        CopyTask = copyTaskList[0];
+        CopyTaskList = copyTaskList;
 
         _cancellationTokenSource = cancellationTokenSource ?? new CancellationTokenSource();
         _cancellationToken = _cancellationTokenSource.Token;
@@ -87,13 +85,14 @@ public sealed class ChannelCopier : ChannelDispatcher<ChannelFileReader, Channel
             (new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
     }
 
-    public ChannelCopier(CopyTaskList<ICopyTask> copyCopyTaskList,
+    public ChannelCopier(
+        CopyTaskList<ICopyTask> copyTaskList,
         NumericalProgressChangedEventHandler? onProgressReported,
         CopyTaskCompletedEventHandler? copyTaskCompleted,
         int progressReportingInterval = 1000,
         CancellationTokenSource? cancellationTokenSource = null,
         bool flushAfterWrite = false)
-        : this(copyCopyTaskList, cancellationTokenSource, flushAfterWrite)
+        : this(copyTaskList, cancellationTokenSource, flushAfterWrite)
     {
         ProgressReportingInterval = progressReportingInterval;
         WriterProgressReported += onProgressReported;
@@ -161,7 +160,7 @@ public sealed class ChannelCopier : ChannelDispatcher<ChannelFileReader, Channel
 
     private void InitializeChannelOperators()
     {
-        _reader = new ChannelFileReader
+        _fileReader = new ChannelFileReader
         {
             Path = CopyTask.Source.Path.Absolute,
             FileSize = FileSize,
@@ -174,7 +173,7 @@ public sealed class ChannelCopier : ChannelDispatcher<ChannelFileReader, Channel
             CancellationToken = _cancellationToken,
             ProcessorStatus = ProcessorStatus,
         };
-        _writer = new ChannelFileWriter
+        _fileWriter = new ChannelFileWriter
         {
             Path = _sFilePath,
             FileSize = FileSize,
@@ -188,10 +187,10 @@ public sealed class ChannelCopier : ChannelDispatcher<ChannelFileReader, Channel
             FlushAfterWrite = _flushAfterWrite,
         };
 
-        RegisterProducer(_reader);
-        RegisterCustomer(_writer);
-        
-        _writer.CompletedAction += () =>
+        _fileReader.DispatcherWriter = Channel.Writer;
+        _fileWriter.DispatcherReader = Channel.Reader;
+
+        _fileWriter.CompletedAction += () =>
         {
             ProcessorStatus = ProcessorStatus.Completed;
             CopyTask.Status = ItemStatus.Processed;
@@ -206,8 +205,8 @@ public sealed class ChannelCopier : ChannelDispatcher<ChannelFileReader, Channel
             WriterProgressReported);
 
         _pollingTimer = new(ProgressReportingInterval);
-        _pollingTimer.Elapsed += 
-            (_, _) => { ProgressHelper.SetCurrent(_writer.WriterPointer); };
+        _pollingTimer.Elapsed +=
+            (_, _) => { ProgressHelper.SetCurrent(_fileWriter!.WriterPointer); };
     }
 
     private void ResetProgressHelpers()
@@ -240,10 +239,9 @@ public sealed class ChannelCopier : ChannelDispatcher<ChannelFileReader, Channel
             _processingIndex = i;
             ChangeTask(CopyTaskList[i]);
             PreProcess();
-            ArgumentNullException.ThrowIfNull(_reader);
-            ArgumentNullException.ThrowIfNull(_writer);
-            if (CopyTask.Status.HasFlag(ItemStatus.Error) || CopyTask.Status.HasFlag(ItemStatus.Cancelled) ||
-                CopyTask.Exception != null)
+            ArgumentNullException.ThrowIfNull(_fileReader);
+            ArgumentNullException.ThrowIfNull(_fileWriter);
+            if (CopyTask.Status.HasFlag(ItemStatus.Error) || CopyTask.Status.HasFlag(ItemStatus.Cancelled) || CopyTask.Exception != null)
                 continue;
 
             // 开始计时
@@ -254,7 +252,7 @@ public sealed class ChannelCopier : ChannelDispatcher<ChannelFileReader, Channel
             _readerSemaphore.Release(_blockCount);
 
             // 处理当前任务
-            await Task.WhenAll(_reader.ReadAsync(), _writer.WriteAsync());
+            await Task.WhenAll(_fileReader.ReadAsync(), _fileWriter.WriteAsync());
             Console.WriteLine();
 
             // 结束计时
@@ -277,20 +275,6 @@ public sealed class ChannelCopier : ChannelDispatcher<ChannelFileReader, Channel
 
     #region Status Control & Progressing
 
-    private void SetStatus(ProcessorStatus status)
-    {
-        Console.Write($"ProcessorStatus: {Enum.GetName(typeof(ProcessorStatus), _processorStatus)}");
-        _processorStatus = status;
-
-        if (_reader is not null && _writer is not null)
-        {
-            _reader.ProcessorStatus = _processorStatus;
-            _writer.ProcessorStatus = _processorStatus;
-        }
-
-        Console.Write($" -> {Enum.GetName(typeof(ProcessorStatus), _processorStatus)}\n\n");
-    }
-
     public void Cancel()
     {
         _cancellationTokenSource.Cancel();
@@ -310,7 +294,21 @@ public sealed class ChannelCopier : ChannelDispatcher<ChannelFileReader, Channel
 
     #endregion
 
-    #region Utility Methods
+    #region Utils
+    
+    private void SetStatus(ProcessorStatus status)
+    {
+        Console.Write($"ProcessorStatus: {Enum.GetName(typeof(ProcessorStatus), _processorStatus)}");
+        _processorStatus = status;
+
+        if (_fileReader is not null && _fileWriter is not null)
+        {
+            _fileReader.ProcessorStatus = _processorStatus;
+            _fileWriter.ProcessorStatus = _processorStatus;
+        }
+
+        Console.Write($" -> {Enum.GetName(typeof(ProcessorStatus), _processorStatus)}\n\n");
+    }
 
     private void MarkAsError(Exception message)
     {

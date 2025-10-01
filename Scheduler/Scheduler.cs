@@ -54,7 +54,7 @@ public sealed class Scheduler<TList, TSingleTask>
     /// <summary>
     /// 全局共享的最大缓冲区容量；
     /// 可用于控制一个块的大小以及单个复制器的大小，单位MiB
-    /// <see cref="Definition.DefaultBufferSize"/>
+    /// <see cref="Constants.DefaultBufferSize"/>
     /// </summary>
     public long MaxBufferSize { get; set; }
     
@@ -69,7 +69,7 @@ public sealed class Scheduler<TList, TSingleTask>
     public int NumberOfThreads { get; set; }
     
     public Scheduler(Dictionary<CPath, CPath> sourceTargetPair,
-                     long maxBufferSize = Definition.DefaultBufferSize, 
+                     long maxBufferSize = Constants.DefaultBufferSize, 
                      bool enableMultiThread = true,
                      int numberOfThreads = 1)
     {
@@ -166,21 +166,21 @@ public sealed class Scheduler<TList, TSingleTask>
             case <= 0:
                 return (0, 0, 0);
             // < 4 KiB : 4KiB, 4KiB, 4KiB
-            case < 4 * Definition.KiB:
-                return (Definition.FileSystemBlockSize, Definition.FileSystemBlockSize, Definition.FileSystemBlockSize);
+            case < 4 * Constants.KiB:
+                return (Constants.FileSystemBlockSize, Constants.FileSystemBlockSize, Constants.FileSystemBlockSize);
             // 4 KiB - 64 KiB : 4KiB, 32KiB, 64KiB
-            case < 64 * Definition.KiB:
-                return (Definition.FileSystemBlockSize, 8 * Definition.FileSystemBlockSize, 64 * Definition.FileSystemBlockSize);
+            case < 64 * Constants.KiB:
+                return (Constants.FileSystemBlockSize, 8 * Constants.FileSystemBlockSize, 64 * Constants.FileSystemBlockSize);
             // 64 KiB - 1 MiB : 16KiB, 64KiB, 512KiB
-            case < Definition.MiB:
-                return (4 * Definition.FileSystemBlockSize, 16 * Definition.FileSystemBlockSize, 128 * Definition.FileSystemBlockSize);
+            case < Constants.MiB:
+                return (4 * Constants.FileSystemBlockSize, 16 * Constants.FileSystemBlockSize, 128 * Constants.FileSystemBlockSize);
             // 大型文件 (>64GiB) : 64MiB, 256MiB, 1GiB
-            case > 64 * Definition.GiB:
-                return (64 * Definition.MiB, 256 * Definition.MiB, (int)Definition.GiB);
+            case > 64 * Constants.GiB:
+                return (64 * Constants.MiB, 256 * Constants.MiB, (int)Constants.GiB);
         }
         
         var sizeMagnitude = Math.Pow(2, Math.Round(Math.Log2(Math.Log2(fileSize))));
-        if (sizeMagnitude > int.MaxValue) sizeMagnitude = (int)Definition.GiB;
+        if (sizeMagnitude > int.MaxValue) sizeMagnitude = (int)Constants.GiB;
         var ioBufferSize = Math.Pow(2, Math.Round(Math.Log2(Math.Sqrt(fileSize)))) * sizeMagnitude;
         var blockBufferSize = ioBufferSize * sizeMagnitude;
         var totalBufferSize = blockBufferSize * sizeMagnitude / 8;

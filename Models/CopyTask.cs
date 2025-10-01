@@ -13,9 +13,9 @@ public record CopyTask : ICopyTask, IFactory<CopyTask>
     public ItemStatus Status { get; set; }
     public Exception? Exception { get; set; }
 
-    public int IoBufferSize { get; set; } = Definition.DefaultIoBufferSize;
-    public int BlockBufferSize { get; set; } = Definition.DefaultBlockBufferSize;
-    public int TotalBufferSize { get; set; } = Definition.DefaultBufferSize;
+    public int IoBufferSize { get; set; } = Constants.DefaultIoBufferSize;
+    public int BlockBufferSize { get; set; } = Constants.DefaultBlockBufferSize;
+    public int TotalBufferSize { get; set; } = Constants.DefaultBufferSize;
     public double Progress { get; set; }
     
     public CopyTask(LocalFile source, LocalFile target,

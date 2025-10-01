@@ -6,6 +6,7 @@ using Synx.Common.IO;
 using Synx.Common.IO.Helpers;
 using Synx.Common.Progressing.EventArgs;
 using Synx.FileCopier.Copiers;
+using Synx.FileCopier.Copiers.ChannelCopier;
 using Synx.FileCopier.Models;
 using Synx.FileCopier.Scheduler;
 
@@ -158,7 +159,7 @@ public class Cli
             transformed, 
             OnProgressHelperReported,
             null,
-            value.ProgressInterval);
+            value.ProgressInterval, null);
         
         await RunCopier(copier);
     }
