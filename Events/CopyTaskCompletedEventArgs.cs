@@ -1,5 +1,5 @@
 ﻿using Synx.Common.Abstractions;
-using Synx.FileCopier.Abstractions;
+using Synx.FileCopier.Models;
 
 namespace Synx.FileCopier.Events;
 

@@ -3,7 +3,7 @@ using System.Diagnostics;
 using Synx.Common.Abstractions;
 using Synx.Common.ComponentModel.ProducerConsumer;
 
-namespace Synx.FileCopier.Abstractions;
+namespace Synx.FileCopier.Copiers.ChannelOperators;
 
 public abstract class ChannelCopierOperatorBase : IPcmOperator
 {

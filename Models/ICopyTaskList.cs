@@ -1,6 +1,7 @@
-﻿using System.Security.Cryptography;
+﻿using Synx.FileCopier.Verifier;
+using System.Security.Cryptography;
 
-namespace Synx.FileCopier.Abstractions;
+namespace Synx.FileCopier.Models;
 
 public interface ICopyTaskList<in TSingleTask> where TSingleTask : ICopyTask
 {

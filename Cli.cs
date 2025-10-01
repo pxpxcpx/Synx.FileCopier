@@ -5,7 +5,6 @@ using Synx.Common.Abstractions;
 using Synx.Common.IO;
 using Synx.Common.IO.Helpers;
 using Synx.Common.Progressing.EventArgs;
-using Synx.FileCopier.Abstractions;
 using Synx.FileCopier.Copiers;
 using Synx.FileCopier.Models;
 using Synx.FileCopier.Scheduler;

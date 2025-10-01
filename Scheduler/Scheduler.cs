@@ -3,7 +3,8 @@ using Synx.Common;
 using Synx.Common.Abstractions;
 using Synx.Common.ComponentModel;
 using Synx.Common.IO;
-using Synx.FileCopier.Abstractions;
+using Synx.FileCopier.Copiers;
+using Synx.FileCopier.Models;
 
 namespace Synx.FileCopier.Scheduler;
 

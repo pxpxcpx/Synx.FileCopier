@@ -1,4 +1,6 @@
-﻿namespace Synx.FileCopier.Abstractions;
+﻿using Synx.FileCopier.Models;
+
+namespace Synx.FileCopier.Copiers;
 
 public interface ICopier
 {

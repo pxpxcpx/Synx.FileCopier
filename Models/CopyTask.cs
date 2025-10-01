@@ -2,7 +2,6 @@
 using Synx.Common.Abstractions;
 using Synx.Common.ComponentModel;
 using Synx.Common.IO;
-using Synx.FileCopier.Abstractions;
 
 namespace Synx.FileCopier.Models;
 

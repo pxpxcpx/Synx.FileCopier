@@ -1,4 +1,4 @@
-﻿namespace Synx.FileCopier.Abstractions;
+﻿namespace Synx.FileCopier.Verifier;
 
 /// <summary>
 /// 校验的时机，用于数据源一侧的校验方法统一只能在全部任务结束后进行校验

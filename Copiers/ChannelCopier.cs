@@ -8,7 +8,6 @@ using Synx.Common.IO.Providers.File;
 using Synx.Common.Progressing;
 using Synx.Common.Progressing.Handler;
 using Synx.Common.Utils;
-using Synx.FileCopier.Abstractions;
 using Synx.FileCopier.Copiers.ChannelOperators;
 using Synx.FileCopier.Events;
 using Synx.FileCopier.Models;

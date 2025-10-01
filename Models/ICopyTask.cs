@@ -2,7 +2,7 @@
 using Synx.Common.ComponentModel;
 using Synx.Common.IO;
 
-namespace Synx.FileCopier.Abstractions;
+namespace Synx.FileCopier.Models;
 
 public interface ICopyTask
 {

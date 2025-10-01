@@ -1,6 +1,6 @@
 ﻿using System.Security.Cryptography;
 using Synx.Common.Abstractions;
-using Synx.FileCopier.Abstractions;
+using Synx.FileCopier.Verifier;
 
 namespace Synx.FileCopier.Models;
 
