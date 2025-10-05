@@ -1,0 +1,82 @@
+﻿using System.Buffers;
+using Synx.Common.Abstractions;
+
+namespace Synx.FileCopier.Copiers.ParallelCopier;
+
+internal sealed class ParallelCopierUnit
+{
+    public string Source { get; set; }
+    public string Target { get; set; }
+
+    public long Position { get; internal set; }
+    public int Length { get; internal set; }
+    public int IoBufferSize { get; internal set; }
+    public IMemoryOwner<byte> Buffer { get; init; }
+    
+    public Func<ParallelCopierUnit, bool> ChangeChunkFunc { get; init; }
+    
+    public ProcessorStatus Status { get; internal set; }
+    public Action<Exception> ErrorHandler { get; init; }
+    public CancellationToken CancellationToken { get; init; }
+    
+    public ParallelCopierUnit(
+        string? source, string? target,
+        long? position, int? chunkLength, int? ioBufferSize, IMemoryOwner<byte> buffer,
+        Func<ParallelCopierUnit, bool> changeChunkFunc)
+    {
+        Source = source ?? string.Empty;
+        Target = target ?? string.Empty;
+        Position = position ?? 0;
+        Length = chunkLength ?? 0;
+        IoBufferSize = ioBufferSize ?? 0;
+        Buffer = buffer;
+        ChangeChunkFunc = changeChunkFunc;
+        Status = ProcessorStatus.Ready;
+    }
+
+    internal ParallelCopierUnit(IMemoryOwner<byte> buffer, Func<ParallelCopierUnit, bool> changeChunkFunc)
+        : this(null, null, 0, 0, 0, buffer, changeChunkFunc) { }
+    
+    public async Task ReadAndWriteChunkAsync()
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(nameof(Source));
+        ArgumentException.ThrowIfNullOrWhiteSpace(nameof(Target));
+        
+        await using var rs = new FileStream(
+            Source,
+            FileMode.Open, 
+            FileAccess.Read, 
+            FileShare.Read, 
+            IoBufferSize, 
+            FileOptions.Asynchronous);
+        await using var ws = new FileStream(
+            Target,
+            FileMode.OpenOrCreate, 
+            FileAccess.Write, 
+            FileShare.Write, 
+            IoBufferSize, 
+            FileOptions.Asynchronous);
+
+        while (ChangeChunkFunc.Invoke(this) 
+               && Status != ProcessorStatus.Paused && Status != ProcessorStatus.Cancelled)
+        {
+            var bytesRead = 0;
+            while (bytesRead < Length)
+            {
+                try
+                {
+                    rs.Seek(Position, SeekOrigin.Begin);
+                    bytesRead += await rs.ReadAsync(Buffer.Memory, CancellationToken);
+
+                    ws.Seek(Position, SeekOrigin.Begin);
+                    await ws.WriteAsync(Buffer.Memory[..Length], CancellationToken);
+                }
+                catch(Exception ex)
+                {
+                    ErrorHandler.Invoke(ex);
+                    break;
+                }
+            }
+        }
+    }
+}
