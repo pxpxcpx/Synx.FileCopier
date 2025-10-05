@@ -1,4 +1,4 @@
-﻿using Synx.FileCopier.Models;
+﻿using Synx.FileCopier.Models.CopyTask;
 
 namespace Synx.FileCopier.Copiers;
 

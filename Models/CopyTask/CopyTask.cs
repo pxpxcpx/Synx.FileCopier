@@ -3,7 +3,7 @@ using Synx.Common.Abstractions;
 using Synx.Common.ComponentModel;
 using Synx.Common.IO;
 
-namespace Synx.FileCopier.Models;
+namespace Synx.FileCopier.Models.CopyTask;
 
 public record CopyTask : ICopyTask, IFactory<CopyTask>
 {

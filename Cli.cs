@@ -8,6 +8,7 @@ using Synx.Common.Progressing.EventArgs;
 using Synx.FileCopier.Copiers;
 using Synx.FileCopier.Copiers.ChannelCopier;
 using Synx.FileCopier.Models;
+using Synx.FileCopier.Models.CopyTask;
 using Synx.FileCopier.Scheduler;
 
 namespace Synx.FileCopier;

@@ -1,10 +1,8 @@
 ﻿using System.Diagnostics;
 using Synx.Common;
-using Synx.Common.Abstractions;
 using Synx.Common.ComponentModel;
 using Synx.Common.IO;
-using Synx.FileCopier.Copiers;
-using Synx.FileCopier.Models;
+using Synx.FileCopier.Models.CopyTask;
 
 namespace Synx.FileCopier.Scheduler;
 
@@ -256,7 +254,7 @@ public sealed class Scheduler<TList, TSingleTask>
     }
 
     /// <summary>
-    /// 为多线程（多<see cref="ICopier"/>）重新分配任务
+    /// 为多线程重新分配任务
     /// 将任务平均分配至各个线程
     /// </summary>
     /// <returns>经过分配的任务列表，每一个List对应一个线程</returns>

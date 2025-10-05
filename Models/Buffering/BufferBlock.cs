@@ -1,6 +1,6 @@
 ﻿using System.Buffers;
 
-namespace Synx.FileCopier.Models;
+namespace Synx.FileCopier.Models.Buffering;
 
 /// <summary>
 /// 用于存放数据的缓冲区
