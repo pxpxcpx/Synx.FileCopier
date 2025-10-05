@@ -2,9 +2,13 @@
 
 namespace Synx.FileCopier.Copiers;
 
-public interface ICopier
+public interface ICopier<out TSingle, out TList>
+    where TSingle : ICopyTask
+    where TList : ICopyTaskList<TSingle>
 {
-    public ICopyTask CopyTask { get; }
+    public TSingle CopyTask { get; }
+    
+    public TList CopyTaskList { get; }
         
     public void PreProcess();
         

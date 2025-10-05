@@ -6,7 +6,7 @@ using Synx.FileCopier.Models;
 
 namespace Synx.FileCopier.Copiers.ParallelCopier;
 
-public sealed class ParallelCopier : ICopier<ICopyTask, ICopyTaskList<ICopyTask>>
+public sealed class ParallelCopier : ICopier<ICopyTask, CopyTaskList<ICopyTask>>
 {
     #region Task Info
 
@@ -130,7 +130,7 @@ public sealed class ParallelCopier : ICopier<ICopyTask, ICopyTaskList<ICopyTask>
 
     private void SetStatus(ProcessorStatus status)
     {
-        Console.Write($"ProcessorStatus: {Enum.GetName(typeof(ProcessorStatus), Status)}");
+        Console.Write($"Status: {Enum.GetName(typeof(ProcessorStatus), Status)}");
         Status = status;
 
         Console.Write($" -> {Enum.GetName(typeof(ProcessorStatus), Status)}\n\n");
