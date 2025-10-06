@@ -1,13 +1,9 @@
-﻿using System.Collections;
-using System.CommandLine;
-using System.Timers;
+﻿using System.CommandLine;
 using Synx.Common.Abstractions;
 using Synx.Common.IO;
 using Synx.Common.IO.Helpers;
 using Synx.Common.Progressing.EventArgs;
-using Synx.FileCopier.Copiers;
 using Synx.FileCopier.Copiers.ChannelCopier;
-using Synx.FileCopier.Models;
 using Synx.FileCopier.Models.CopyTask;
 using Synx.FileCopier.Scheduler;
 
@@ -71,12 +67,12 @@ public class Cli
         int ProgressInterval,
         bool FlushAfterWrite)
     {
-        public string? Source = Source;
-        public string? Destination = Destination;
-        public int Multithreading = Multithreading;
-        public bool UseVerification = UseVerification;
-        public int ProgressInterval = ProgressInterval;
-        public bool FlushAfterWrite = FlushAfterWrite;
+        public readonly string? Source = Source;
+        public readonly string? Destination = Destination;
+        public readonly int Multithreading = Multithreading;
+        public readonly bool UseVerification = UseVerification;
+        public readonly int ProgressInterval = ProgressInterval;
+        public readonly bool FlushAfterWrite = FlushAfterWrite;
     }
 
     #endregion

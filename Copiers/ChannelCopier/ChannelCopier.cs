@@ -6,6 +6,8 @@ using Synx.Common.Progressing.Handler;
 using Synx.Common.Utils;
 using Synx.FileCopier.Events;
 using Synx.FileCopier.Models;
+using Synx.FileCopier.Models.Buffering;
+using Synx.FileCopier.Models.CopyTask;
 
 namespace Synx.FileCopier.Copiers.ChannelCopier;
 
@@ -147,7 +149,7 @@ public sealed class ChannelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTask
 
     #region Processing Methods
 
-    protected override void ChangeTask(ICopyTask newTask)
+    private void ChangeTask(ICopyTask newTask)
     {
         ProcessorStatus = ProcessorStatus.Ready;
         CopyTask = newTask;
@@ -167,6 +169,7 @@ public sealed class ChannelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTask
             _processingIndex = i;
             ChangeTask(CopyTaskList[i]);
             PreProcess();
+            
             ArgumentNullException.ThrowIfNull(_fileReader);
             ArgumentNullException.ThrowIfNull(_fileWriter);
             if (CopyTask.Status.HasFlag(ItemStatus.Error) || CopyTask.Status.HasFlag(ItemStatus.Cancelled) || CopyTask.Exception != null)
@@ -197,10 +200,6 @@ public sealed class ChannelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTask
         Channel.Writer.Complete();
         ProcessorStatus = ProcessorStatus.Completed;
     }
-
-    #endregion
-
-    #region Status Control & Progressing
     
     public override void Resume()
     {

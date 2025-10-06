@@ -17,10 +17,6 @@ public class CopyTaskList<TSingleTask> : List<TSingleTask>, ICopyTaskList<TSingl
     public long TotalSize { get; set; }
     public double Progress { get; set; }
     
-    public int IoBufferSize { get; set; }
-    public int TotalBufferSize { get; set; }
-    public int ParallelsCount { get; set; }
-    
     public VerifyMethod VerifyMethod { get; set; }
     public HashAlgorithm? EncryptGenerator { get; set; }
 

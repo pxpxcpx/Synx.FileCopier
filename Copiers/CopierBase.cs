@@ -5,7 +5,7 @@ using Synx.Common.Progressing;
 using Synx.Common.Progressing.Handler;
 using Synx.Common.Utils;
 using Synx.FileCopier.Events;
-using Synx.FileCopier.Models;
+using Synx.FileCopier.Models.CopyTask;
 using Timer = System.Timers.Timer;
 
 namespace Synx.FileCopier.Copiers;
@@ -51,8 +51,6 @@ public abstract class CopierBase<TSingleTask, TTaskList> : ICopier<TSingleTask, 
     }
 
     public abstract void PreProcess();
-
-    protected abstract void ChangeTask(TSingleTask newTask);
 
     public abstract Task ProcessAsync();
 

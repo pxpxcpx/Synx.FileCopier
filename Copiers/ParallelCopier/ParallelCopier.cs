@@ -3,35 +3,27 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using Synx.Common.Abstractions;
 using Synx.FileCopier.Models;
+using Synx.FileCopier.Models.CopyTask;
 
 namespace Synx.FileCopier.Copiers.ParallelCopier;
 
-public sealed class ParallelCopier : ICopier<ICopyTask, CopyTaskList<ICopyTask>>
+public sealed class ParallelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTask>>
 {
-    #region Task Info
-
-    public ICopyTask CopyTask { get; private set; }
-    public CopyTaskList<ICopyTask> CopyTaskList { get; init; }
-
-    #endregion
-
     #region Copier Units Properties
 
-    public readonly int ParallelsCount;
+    public long TotalBufferSize { get; init; }
+    public int IoBufferSize { get; init; }
+    public int ParallelsCount { get; init; }
+    private int _chunkSize;
+    
     private readonly IMemoryOwner<byte>[] _buffers;
     private readonly List<ParallelCopierUnit> _units = new();
-    
-    public int ChunksCount;
-    private ConcurrentQueue<long> _chunks;
-    
-    private List<Task> _tasks = new();
+    private readonly ConcurrentQueue<long> _chunks = new();
+    private readonly List<Task> _tasks = new();
 
-    #endregion
+    private readonly SemaphoreSlim _semaphore;
 
-    #region Status & Progress Controlling
-
-    public ProcessorStatus Status { get; set; }
-    private readonly CancellationTokenSource _cancellationTokenSource;
+    private ConcurrentQueue<ICopyTask> _multiFileTasks = new();
 
     #endregion
 
@@ -40,26 +32,30 @@ public sealed class ParallelCopier : ICopier<ICopyTask, CopyTaskList<ICopyTask>>
         int parallelsCount,
         CancellationTokenSource? cancellationTokenSource = null, 
         bool flushAfterWrite = false)
+    :base(copyTaskList, cancellationTokenSource, flushAfterWrite)
     {
-        CopyTaskList = copyTaskList;
-        
-        _cancellationTokenSource =  cancellationTokenSource ?? new CancellationTokenSource();
-        
         ParallelsCount = parallelsCount;
         _buffers = new IMemoryOwner<byte>[parallelsCount];
-        for (var i = 0; i < ParallelsCount; i++)
+        _chunkSize = (int)Math.Ceiling((double)TotalBufferSize / ParallelsCount);
+        _semaphore = new SemaphoreSlim(parallelsCount, parallelsCount);
+        
+        for (var i = 0; i < parallelsCount; i++)
         {
             var cu = new ParallelCopierUnit(_buffers[i], ChangeChunk)
             {
-                CancellationToken = _cancellationTokenSource.Token,
+                IoBufferSize = IoBufferSize,
+                SemaphoreSlim = _semaphore,
+                CancellationToken = CancellationTokenSource.Token,
                 ErrorHandler = MarkAsError
             };
             _units.Add(cu);
             _tasks.Add(cu.ReadAndWriteChunkAsync());
         }
     }
-    
-    public void PreProcess()
+
+    #region PreProcess & Initialize
+
+    public override void PreProcess()
     {
         var size = CopyTask.Source.Size ?? 0;
         long position = 0;
@@ -70,14 +66,13 @@ public sealed class ParallelCopier : ICopier<ICopyTask, CopyTaskList<ICopyTask>>
             u.Target = CopyTask.Target.Path.Absolute;
         }
         
-        var chunkSize = (int)Math.Ceiling((double)size / ParallelsCount);
-        var lastChunkSize = (int)(chunkSize - (chunkSize * ParallelsCount + size));
+        var lastChunkSize = (int)(_chunkSize - (_chunkSize * ParallelsCount + size));
         for (var i = 0; i < ParallelsCount - 1; i++)
         {
             position = i * ParallelsCount;
             _chunks.Enqueue(position);
             _units[i].Position = position;
-            _units[i].Length = chunkSize;
+            _units[i].Length = _chunkSize;
         }
         _chunks.Enqueue(position + lastChunkSize);
         _units[^1].Position = position;
@@ -92,8 +87,29 @@ public sealed class ParallelCopier : ICopier<ICopyTask, CopyTaskList<ICopyTask>>
         }
     }
 
-    public async Task ProcessAsync()
+    #endregion
+
+    #region Multi-file Parallel Processing
+
+    private async Task ProcessMultiFileAsync()
     {
+        foreach (var u in _units)
+        {
+            u.ChangeChunkFunc = ChangeTask;
+        }
+
+        await Task.WhenAll(_tasks);
+    }
+
+    #endregion
+
+    #region Process Control
+
+    public override async Task ProcessAsync()
+    {
+        RentBuffers(_chunkSize);
+        _semaphore.Release(ParallelsCount);
+        
         foreach (var t in CopyTaskList)
         {
             Status = ProcessorStatus.Ready;
@@ -102,39 +118,36 @@ public sealed class ParallelCopier : ICopier<ICopyTask, CopyTaskList<ICopyTask>>
             if (CopyTask.Status.HasFlag(ItemStatus.Error) || CopyTask.Status.HasFlag(ItemStatus.Cancelled) || CopyTask.Exception != null)
                 continue;
             
-            Status = ProcessorStatus.Processing;
+            if (CopyTask.Source.Size < _chunkSize)
+            {
+                _multiFileTasks.Enqueue(CopyTask);
+                continue;
+            }
+            
+            Resume();
             t.Status = ItemStatus.BeingProcessed;
             await Task.WhenAll(_tasks);
             t.Status = ItemStatus.Processed;
             
-            Status = ProcessorStatus.Ready;
+            SetStatus(ProcessorStatus.Ready);
         }
+
+        await ProcessMultiFileAsync();
     }
 
-    public void Cancel()
+    public override void Pause()
     {
-        throw new NotImplementedException();
+        SetStatus(ProcessorStatus.Paused);
     }
 
-    public void Pause()
+    public override void Resume()
     {
-        throw new NotImplementedException();
+        SetStatus(ProcessorStatus.Processing);
     }
 
-    public void Resume()
-    {
-        throw new NotImplementedException();
-    }
+    #endregion
 
     #region Utils
-
-    private void SetStatus(ProcessorStatus status)
-    {
-        Console.Write($"Status: {Enum.GetName(typeof(ProcessorStatus), Status)}");
-        Status = status;
-
-        Console.Write($" -> {Enum.GetName(typeof(ProcessorStatus), Status)}\n\n");
-    }
     
     private bool ChangeChunk(ParallelCopierUnit unit)
     {
@@ -153,11 +166,38 @@ public sealed class ParallelCopier : ICopier<ICopyTask, CopyTaskList<ICopyTask>>
         {
             return false;
         }
-        // Console.WriteLine($"Change position to {Position}");
+
         return true;
     }
-    
-    private void MarkAsError(Exception message)
+
+    private bool ChangeTask(ParallelCopierUnit unit)
+    {
+        if (_multiFileTasks.IsEmpty)
+        {
+            Console.WriteLine("Detected multi-files parallel process completed.");
+            return false;
+        }
+
+        try
+        {
+            _multiFileTasks.TryDequeue(out var newT);
+            if (newT is null) return false;
+            
+            unit.Position = 0;
+            unit.Source = newT.Source.Path.Absolute;
+            unit.Target = newT.Target.Path.Absolute;
+            unit.IoBufferSize = newT.IoBufferSize;
+            unit.Length = (int)newT.Source.Size!;
+        }
+        catch
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    protected override void MarkAsError(Exception message)
     {
         Status = ProcessorStatus.Paused;
         

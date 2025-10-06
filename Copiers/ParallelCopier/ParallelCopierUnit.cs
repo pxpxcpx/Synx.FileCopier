@@ -13,13 +13,14 @@ internal sealed class ParallelCopierUnit
     public int IoBufferSize { get; internal set; }
     public IMemoryOwner<byte> Buffer { get; init; }
     
-    public Func<ParallelCopierUnit, bool> ChangeChunkFunc { get; init; }
+    public Func<ParallelCopierUnit, bool> ChangeChunkFunc { get; internal set; }
     
     public ProcessorStatus Status { get; internal set; }
-    public Action<Exception> ErrorHandler { get; init; }
+    public Action<Exception>? ErrorHandler { get; init; }
+    public required SemaphoreSlim SemaphoreSlim { get; init; }
     public CancellationToken CancellationToken { get; init; }
     
-    public ParallelCopierUnit(
+    internal ParallelCopierUnit(
         string? source, string? target,
         long? position, int? chunkLength, int? ioBufferSize, IMemoryOwner<byte> buffer,
         Func<ParallelCopierUnit, bool> changeChunkFunc)
@@ -57,9 +58,10 @@ internal sealed class ParallelCopierUnit
             IoBufferSize, 
             FileOptions.Asynchronous);
 
-        while (ChangeChunkFunc.Invoke(this) 
-               && Status != ProcessorStatus.Paused && Status != ProcessorStatus.Cancelled)
+        while (ChangeChunkFunc.Invoke(this))
         {
+            await SemaphoreSlim.WaitAsync(CancellationToken);
+            
             var bytesRead = 0;
             while (bytesRead < Length)
             {
@@ -73,10 +75,15 @@ internal sealed class ParallelCopierUnit
                 }
                 catch(Exception ex)
                 {
-                    ErrorHandler.Invoke(ex);
+                    ErrorHandler?.Invoke(ex);
                     break;
                 }
             }
+            
+            if (Status.HasFlag(ProcessorStatus.Paused) || Status.HasFlag(ProcessorStatus.Cancelled) || Status.HasFlag(ProcessorStatus.Error))
+                continue;
+            
+            SemaphoreSlim.Release();
         }
     }
 }
