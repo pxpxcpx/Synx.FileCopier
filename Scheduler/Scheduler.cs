@@ -1,7 +1,7 @@
 ﻿using System.Diagnostics;
 using Synx.Common;
-using Synx.Common.ComponentModel;
 using Synx.Common.IO;
+using Synx.Common.Patterns;
 using Synx.FileCopier.Models.CopyTask;
 
 namespace Synx.FileCopier.Scheduler;
