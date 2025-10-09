@@ -74,7 +74,7 @@ public sealed class ChannelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTask
         try
         {
             FileSize = CopyTask.Source.GetInfo().Size ?? 0;
-            Console.WriteLine($"Size(bit): {FileSize} Size: {FileSize.ChangeAuto()}");
+            Console.WriteLine($"Size: {FileSize.ChangeAuto()}");
         }
         catch (Exception ex)
         {
@@ -154,8 +154,7 @@ public sealed class ChannelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTask
         ProcessorStatus = ProcessorStatus.Ready;
         CopyTask = newTask;
         Console.WriteLine($"{newTask.Source.Path.Absolute}" +
-                          $" -> {newTask.Target.Path.Absolute}" +
-                          $"Standardized target: {SFilePath}");
+                          $" -> {SFilePath}");
     }
 
     /// <summary>

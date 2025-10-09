@@ -11,11 +11,12 @@ internal sealed class ParallelCopierUnit
     public long Position { get; internal set; }
     public int Length { get; internal set; }
     public int IoBufferSize { get; internal set; }
-    public IMemoryOwner<byte> Buffer { get; init; }
+    public IMemoryOwner<byte> Buffer { get; internal set; }
     
     public Func<ParallelCopierUnit, bool> ChangeChunkFunc { get; internal set; }
     
     public ProcessorStatus Status { get; internal set; }
+    public long Pointer { get; private set; }
     public Action<Exception>? ErrorHandler { get; init; }
     public required SemaphoreSlim SemaphoreSlim { get; init; }
     public CancellationToken CancellationToken { get; init; }
@@ -79,6 +80,8 @@ internal sealed class ParallelCopierUnit
                     break;
                 }
             }
+
+            Pointer += Length;
             
             if (Status.HasFlag(ProcessorStatus.Paused) || Status.HasFlag(ProcessorStatus.Cancelled) || Status.HasFlag(ProcessorStatus.Error))
                 continue;

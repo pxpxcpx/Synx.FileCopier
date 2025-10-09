@@ -76,10 +76,5 @@ public sealed class ChannelFileReader : ChannelCopierUnitBase, IChannelProducer<
             
             await DispatcherWriter.WriteAsync(task);
         }
-
-        foreach (var buffer in buffers)
-        {
-            buffer.Dispose();
-        }
     }
 }

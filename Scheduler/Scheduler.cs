@@ -57,26 +57,27 @@ public sealed class Scheduler<TList, TSingleTask>
     public long MaxBufferSize { get; set; }
     
     /// <summary>
-    /// 启用多线程
+    /// 启用分组
     /// </summary>
-    public bool EnableMultiThread { get; set; }
+    public bool EnableMultiGroup { get; set; }
     
     /// <summary>
+    /// 分组数量 根据大小排序后平均分配至组中
     /// 多线程启用时分配的线程数量，将影响到单个复制器的容量
     /// </summary>
-    public int NumberOfThreads { get; set; }
+    public int NumberOfGroups { get; set; }
     
     public Scheduler(Dictionary<CPath, CPath> sourceTargetPair,
                      long maxBufferSize = Constants.DefaultBufferSize, 
-                     bool enableMultiThread = true,
-                     int numberOfThreads = 1)
+                     bool enableMultiGroup = true,
+                     int numberOfGroups = 1)
     {
         TaskList = new TList();
         TaskLists = [];
         MaxBufferSize = maxBufferSize;
         SourceTargetPair = sourceTargetPair;
-        EnableMultiThread = enableMultiThread;
-        NumberOfThreads = numberOfThreads;
+        EnableMultiGroup = enableMultiGroup;
+        NumberOfGroups = numberOfGroups;
     }
 
     /// <summary>
@@ -261,20 +262,20 @@ public sealed class Scheduler<TList, TSingleTask>
     public IEnumerable<TList> ScheduleTask()
     {
         // 非法输入或未启用多线程时，返回单个任务列表
-        if (NumberOfThreads <= 0 || NumberOfThreads >= Environment.ProcessorCount || !EnableMultiThread)
+        if (NumberOfGroups <= 0 || NumberOfGroups >= Environment.ProcessorCount || !EnableMultiGroup)
         {
-            NumberOfThreads = 1;
+            NumberOfGroups = 1;
             return TaskLists = [TaskList];
         }
-        if (NumberOfThreads >= TaskList.Count)
+        if (NumberOfGroups >= TaskList.Count)
         {
-            NumberOfThreads = TaskList.Count;
+            NumberOfGroups = TaskList.Count;
         }
         
-        var listScheduled = new TList[NumberOfThreads];
+        var listScheduled = new TList[NumberOfGroups];
         var ordered = TaskList.OrderBy(x => x.Source.Size);
         
-        for(int i = 0; i < NumberOfThreads; i++)
+        for(int i = 0; i < NumberOfGroups; i++)
         {
             var subList = new TList
             {
@@ -285,7 +286,7 @@ public sealed class Scheduler<TList, TSingleTask>
         var current = 0;
         foreach (var singleTask in ordered)
         {
-            if (current == NumberOfThreads) current = 0;
+            if (current == NumberOfGroups) current = 0;
             listScheduled[current].AddTask(singleTask);
             current++;
         }
