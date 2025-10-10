@@ -2,7 +2,6 @@
 using System.Threading.Channels;
 using Synx.Common.Abstractions;
 using Synx.Common.Patterns.ProducerConsumer.Channel;
-using Synx.FileCopier.Models;
 using Synx.FileCopier.Models.Buffering;
 
 namespace Synx.FileCopier.Copiers.ChannelCopier;

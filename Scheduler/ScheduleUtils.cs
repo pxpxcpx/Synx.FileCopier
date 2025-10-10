@@ -27,21 +27,39 @@ public static class ScheduleUtils
     }
     
     public static IEnumerable<CopyTaskList<CopyTask>> ScheduleCopyTasks(
-        this Dictionary<CPath, CPath> pair, bool enableMultiThread = false, int threadsCount = 1)
+        this Dictionary<CPath, CPath> pair, bool enableMultiThread = false, int threadsCount = 1,
+        int? mTotalBufferSize = null, int? mBlockBufferSize = null, int? mIoBufferSize = null)
     {
-        var scheduler =
-            new Scheduler<CopyTaskList<CopyTask>, CopyTask>(pair, enableMultiGroup: enableMultiThread,
-                numberOfGroups: threadsCount);
+        Scheduler<CopyTaskList<CopyTask>, CopyTask> scheduler;
+
+        if (mTotalBufferSize is { } t && mBlockBufferSize is { } b && mIoBufferSize is { } i)
+        {
+            scheduler =
+                new Scheduler<CopyTaskList<CopyTask>, CopyTask>(pair, enableMultiGroup: enableMultiThread,
+                    numberOfGroups: threadsCount)
+                {
+                    CalculateBufferSizeFunc = (_, _) => (i, b, t),
+                };
+        }
+        else
+        {
+            scheduler =
+                new Scheduler<CopyTaskList<CopyTask>, CopyTask>(pair, enableMultiGroup: enableMultiThread,
+                    numberOfGroups: threadsCount);
+        }
+        
         scheduler.GenerateTaskList();
         return scheduler.ScheduleTask();
     }
     
     public static IEnumerable<CopyTaskList<ICopyTask>> GenerateTaskList(
-        string source, string target, bool enableMultiThread = false, int threadsCount = 1)
+        string source, string target, bool enableMultiThread = false, int threadsCount = 1,
+        int? mTotalBufferSize = null, int? mBlockBufferSize = null, int? mIoBufferSize = null)
     {
         var d = GenerateSourceTargetPair(source, target);
         var taskLists = new List<CopyTaskList<ICopyTask>>();
-        var scheduleTask = ScheduleCopyTasks(d, enableMultiThread, threadsCount);
+        var scheduleTask = ScheduleCopyTasks(
+            d, enableMultiThread, threadsCount, mTotalBufferSize, mBlockBufferSize, mIoBufferSize);
 
         foreach (var taskList in scheduleTask)
         {

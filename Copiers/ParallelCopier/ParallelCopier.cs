@@ -32,8 +32,8 @@ public sealed class ParallelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTas
     public ParallelCopier(
         CopyTaskList<ICopyTask> copyTaskList,
         int parallelsCount,
-        int ioBufferSize,
         int totalBufferSize,
+        int ioBufferSize,
         CancellationTokenSource? cancellationTokenSource = null, 
         NumericalProgressChangedEventHandler? progressChanged = null,
         int reportingInterval = 1000,
@@ -70,6 +70,7 @@ public sealed class ParallelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTas
     public override void PreProcess()
     {
         FileSize = CopyTask.Source.Size ?? 0;
+        CreateFileSafely();
         
         var chunksCount = (int)Math.Ceiling((double)FileSize / _chunkSize);
         for (var i = 0; i < chunksCount; i++)
@@ -85,7 +86,7 @@ public sealed class ParallelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTas
                 break;
 
             u.Source = CopyTask.Source.Path.Absolute;
-            u.Target = CopyTask.Target.Path.Absolute;
+            u.Target = SFilePath;
             u.Position = p;
             u.Length = _chunkSize;
         }
@@ -162,10 +163,7 @@ public sealed class ParallelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTas
     private bool ChangeChunk(ParallelCopierUnit unit)
     {
         if (_chunks.IsEmpty)
-        {
-            Console.WriteLine("Detected completed.");
             return false;
-        }
         
         try
         {

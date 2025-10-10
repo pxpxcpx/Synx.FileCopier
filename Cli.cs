@@ -11,7 +11,7 @@ using Synx.FileCopier.Scheduler;
 
 namespace Synx.FileCopier;
 
-public class Cli
+public sealed class Cli
 {
     private Dictionary<CPath, FileSystemEntryType> _sourcePropertyPair = new();
 
@@ -39,6 +39,30 @@ public class Cli
         DefaultValueFactory = _ => Environment.ProcessorCount,
     };
 
+    private static readonly Option<bool> AutoBufferSizeOption = new("--auto-buffer-size", "-ab", "/ab")
+    {
+        Description = "Auto buffer size for copying files.",
+        DefaultValueFactory = _ => true,
+    };
+
+    private static readonly Option<int?> ManualTotalBufferSizeOption = new("--manual-total-buffer-size", "-b", "/b")
+    {
+        Description = "Total buffer size for copying files. (MiB)",
+        DefaultValueFactory = _ => null,
+    };
+
+    private static readonly Option<int?> ManualBlockBufferSizeOption = new("--manual-block-buffer-size", "-bb", "/bb")
+    {
+        Description = "Block buffer size for copying files. (MiB)",
+        DefaultValueFactory = _ => null,
+    };
+
+    private static readonly Option<int?> ManualIoBufferSizeOption = new("--manual-io-buffer-size", "-iob", "/iob")
+    {
+        Description = "Io buffer size for copying files. (KiB)",
+        DefaultValueFactory = _ => null,
+    };
+
     private static readonly Option<bool> UseVerificationOption = new("--verify", "-v", "/v")
     {
         Description = "Enable verification after copying files.",
@@ -57,24 +81,6 @@ public class Cli
         DefaultValueFactory = _ => false,
     };
 
-    private static readonly Option<bool> AutoBufferSizeOption = new("--auto-buffer-size", "-ab", "/ab")
-    {
-        Description = "Auto buffer size for copying files.",
-        DefaultValueFactory = _ => true,
-    };
-
-    private static readonly Option<int> ManualTotalBufferSize = new("--manual-total-buffer-size", "-mb", "/mb")
-    {
-        Description = "Total buffer size for copying files. (MiB)",
-        DefaultValueFactory = _ => 256,
-    };
-
-    private static readonly Option<int> ManualIoBufferSize = new("--manual-io-buffer-size", "-iob", "/iob")
-    {
-        Description = "Io buffer size for copying files. (MiB)",
-        DefaultValueFactory = _ => 256,
-    };
-
     #endregion
 
     #region Parsed Value Record
@@ -83,6 +89,10 @@ public class Cli
         string? Source,
         string? Destination,
         int Multithreading,
+        bool AutoBufferSize,
+        int?  TotalBufferSize,
+        int? BlockBufferSize,
+        int? IoBufferSize,
         bool UseVerification,
         int ProgressInterval,
         bool FlushAfterWrite)
@@ -90,6 +100,10 @@ public class Cli
         public readonly string? Source = Source;
         public readonly string? Destination = Destination;
         public readonly int Multithreading = Multithreading;
+        public readonly bool AutoBufferSize = AutoBufferSize;
+        public readonly int? TotalBufferSize = TotalBufferSize;
+        public readonly int? IoBufferSize = IoBufferSize;
+        public readonly int? BlockBufferSize = BlockBufferSize;
         public readonly bool UseVerification = UseVerification;
         public readonly int ProgressInterval = ProgressInterval;
         public readonly bool FlushAfterWrite = FlushAfterWrite;
@@ -153,6 +167,9 @@ public class Cli
             useParallelCopierCommand.Arguments.Add(SourceArgument);
             useParallelCopierCommand.Arguments.Add(DestinationArgument);
             useParallelCopierCommand.Options.Add(MultithreadingOption);
+            useParallelCopierCommand.Options.Add(AutoBufferSizeOption);
+            useParallelCopierCommand.Options.Add(ManualTotalBufferSizeOption);
+            useParallelCopierCommand.Options.Add(ManualIoBufferSizeOption);
             useParallelCopierCommand.Options.Add(UseVerificationOption);
             useParallelCopierCommand.Options.Add(ProgressIntervalOption);
             useParallelCopierCommand.Options.Add(FlushAfterWriteOption);
@@ -164,6 +181,10 @@ public class Cli
             useChannelCopierCommand.Arguments.Add(SourceArgument);
             useChannelCopierCommand.Arguments.Add(DestinationArgument);
             useChannelCopierCommand.Options.Add(MultithreadingOption);
+            useChannelCopierCommand.Options.Add(AutoBufferSizeOption);
+            useChannelCopierCommand.Options.Add(ManualTotalBufferSizeOption);
+            useChannelCopierCommand.Options.Add(ManualBlockBufferSizeOption);
+            useChannelCopierCommand.Options.Add(ManualIoBufferSizeOption);
             useChannelCopierCommand.Options.Add(UseVerificationOption);
             useChannelCopierCommand.Options.Add(ProgressIntervalOption);
             useChannelCopierCommand.Options.Add(FlushAfterWriteOption);
@@ -173,13 +194,11 @@ public class Cli
 
     private static async Task<int> ParseParallelCommandAndInvoke(ParseResult r, CancellationToken ct)
     {
-        Console.WriteLine("Copier Choice: Parallel");
         return await ParseAndInvoke(CopierType.ParallelCopier, r, ct);
     }
 
     private static async Task<int> ParseChannelCommandAndInvoke(ParseResult r, CancellationToken ct)
     {
-        Console.WriteLine("Copier Choice: Channel");
         return await ParseAndInvoke(CopierType.ChannelCopier, r, ct);
     }
 
@@ -231,15 +250,22 @@ public class Cli
             var source = result.GetValue(SourceArgument);
             var destination = result.GetValue(DestinationArgument);
             var multiThreadsCount = result.GetValue(MultithreadingOption);
+            var autoBufferSize = result.GetValue(AutoBufferSizeOption);
+            var totalBufferSize = result.GetValue(ManualTotalBufferSizeOption) * Constants.KiB;
+            var blockBufferSize = result.GetValue(ManualBlockBufferSizeOption) * Constants.KiB;
+            var ioBufferSize = result.GetValue(ManualIoBufferSizeOption);
             var useVerification = result.GetValue(UseVerificationOption);
             var progressInterval = result.GetValue(ProgressIntervalOption);
             var flushAfterWrite = result.GetValue(FlushAfterWriteOption);
             return new CliParsedValue(
-                source, destination, multiThreadsCount, useVerification, progressInterval, flushAfterWrite);
+                source, destination, multiThreadsCount, autoBufferSize, totalBufferSize, blockBufferSize, ioBufferSize, useVerification, progressInterval, flushAfterWrite);
         }
     }
 
     #region Process
+
+    private const int DefaultTotalBufferSize = Constants.MiB * 256;
+    private const int DefaultIoBufferSize = Constants.KiB * 4;
     
     private static async Task ProcessSingleFile(CliParsedValue value)
     {
@@ -253,8 +279,8 @@ public class Cli
         var copier = new ParallelCopier(
             transformed, 
             value.Multithreading, 
-            Constants.MiB, 
-            Constants.MiB * 512,
+            DefaultTotalBufferSize,
+            DefaultIoBufferSize, 
             null, 
             (_, args) => { Console.WriteLine($"Pointer: {args.Current} " + $"{args.Progress}%"); }, 
             value.ProgressInterval);
@@ -269,13 +295,15 @@ public class Cli
         var taskList = ScheduleUtils.GenerateTaskList(
             value.Source, value.Destination).ToList();
         
+        ArgumentNullException.ThrowIfNull(value.IoBufferSize);
+        
         var c = new ParallelCopier(
             taskList[0], 
             value.Multithreading, 
-            Constants.MiB, 
-            Constants.MiB*512, 
+            value.TotalBufferSize ??  DefaultTotalBufferSize, 
+            value.IoBufferSize ?? DefaultIoBufferSize, 
             null,
-            (_, args) => { },
+            (_, args) => { Console.WriteLine($"{args.Progress * 100}%"); },
             value.ProgressInterval, 
             value.FlushAfterWrite);
 
@@ -287,7 +315,8 @@ public class Cli
         ArgumentNullException.ThrowIfNull(value.Source);
         ArgumentNullException.ThrowIfNull(value.Destination);
         var taskLists = ScheduleUtils.GenerateTaskList(
-            value.Source, value.Destination, value.Multithreading!=1, value.Multithreading).ToList();
+            value.Source, value.Destination, value.Multithreading!=1, value.Multithreading,
+            value.TotalBufferSize, value.BlockBufferSize, value.IoBufferSize).ToList();
 
         var copiers = new List<ChannelCopier>();
         foreach (var taskList in taskLists)
