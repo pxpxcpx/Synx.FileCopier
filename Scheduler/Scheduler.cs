@@ -275,7 +275,7 @@ public sealed class Scheduler<TList, TSingleTask>
         var listScheduled = new TList[NumberOfGroups];
         var ordered = TaskList.OrderBy(x => x.Source.Size);
         
-        for(int i = 0; i < NumberOfGroups; i++)
+        for(var i = 0; i < NumberOfGroups; i++)
         {
             var subList = new TList
             {
@@ -289,6 +289,11 @@ public sealed class Scheduler<TList, TSingleTask>
             if (current == NumberOfGroups) current = 0;
             listScheduled[current].AddTask(singleTask);
             current++;
+        }
+
+        foreach (var subList in listScheduled)
+        {
+            subList.TotalSize = subList.Sum(t => t.Source.Size ?? 0);
         }
 
         return listScheduled;

@@ -16,7 +16,7 @@ internal sealed class ParallelCopierUnit
     public Func<ParallelCopierUnit, bool> ChangeChunkFunc { get; internal set; }
     
     public ProcessorStatus Status { get; internal set; }
-    public long Pointer { get; private set; }
+    public required Action<long> ProgressChangedHandler { get; init; }
     public Action<Exception>? ErrorHandler { get; init; }
     public required SemaphoreSlim SemaphoreSlim { get; init; }
     public CancellationToken CancellationToken { get; init; }
@@ -59,10 +59,10 @@ internal sealed class ParallelCopierUnit
             IoBufferSize, 
             FileOptions.Asynchronous);
 
-        while (ChangeChunkFunc.Invoke(this))
+        do
         {
             await SemaphoreSlim.WaitAsync(CancellationToken);
-            
+
             var bytesRead = 0;
             while (bytesRead < Length)
             {
@@ -73,20 +73,20 @@ internal sealed class ParallelCopierUnit
 
                     ws.Seek(Position, SeekOrigin.Begin);
                     await ws.WriteAsync(Buffer.Memory[..Length], CancellationToken);
+                    ProgressChangedHandler?.Invoke(Length);
                 }
-                catch(Exception ex)
+                catch (Exception ex)
                 {
                     ErrorHandler?.Invoke(ex);
                     break;
                 }
             }
 
-            Pointer += Length;
-            
-            if (Status.HasFlag(ProcessorStatus.Paused) || Status.HasFlag(ProcessorStatus.Cancelled) || Status.HasFlag(ProcessorStatus.Error))
+            if (Status.HasFlag(ProcessorStatus.Paused) || Status.HasFlag(ProcessorStatus.Cancelled) ||
+                Status.HasFlag(ProcessorStatus.Error))
                 continue;
-            
+
             SemaphoreSlim.Release();
-        }
+        } while (ChangeChunkFunc.Invoke(this));
     }
 }

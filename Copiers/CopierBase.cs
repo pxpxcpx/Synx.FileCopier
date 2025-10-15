@@ -1,7 +1,9 @@
 ﻿using System.Diagnostics;
+using System.Timers;
 using Synx.Common.Abstractions;
 using Synx.Common.IO.Providers.File;
 using Synx.Common.Progressing;
+using Synx.Common.Progressing.EventArgs;
 using Synx.Common.Progressing.Handler;
 using Synx.Common.Utils;
 using Synx.FileCopier.Events;
@@ -31,13 +33,19 @@ public abstract class CopierBase<TSingleTask, TTaskList> : ICopier<TSingleTask, 
     protected ProcessorStatus ProcessorStatus = ProcessorStatus.Ready;
     protected readonly CancellationTokenSource CancellationTokenSource;
     protected readonly CancellationToken CancellationToken;
+    
+    private long _lastTotalPointer;
 
     public int ProgressReportingInterval { get; init; } = 1000;
-    public NumericalProgressHelper ProgressHelper { get; protected set; }
+    public NumericalProgressHelper SingleTaskProgressHelper { get; protected set; }
+    public NumericalProgressHelper CopyTaskListProgressHelper { get; protected set; }
     protected Timer PollingTimer;
+    public long SingleTaskPointer { get; protected set; }
+    public long CopyTaskListPointer { get; protected set; }
 
     public event CopyTaskCompletedEventHandler? CopyTaskCompleted;
-    public event NumericalProgressChangedEventHandler? WriterProgressReported;
+    public event NumericalProgressChangedEventHandler? SingleFileProgressReported;
+    public event NumericalProgressChangedEventHandler? CopyTaskListProgressReported;
 
     protected CopierBase(
         TTaskList copyTaskList,
@@ -56,7 +64,8 @@ public abstract class CopierBase<TSingleTask, TTaskList> : ICopier<TSingleTask, 
 
     protected virtual void InitializeProgressHelpers()
     {
-        ProgressHelper = new NumericalProgressHelper(FileSize, _ => { }, WriterProgressReported);
+        CopyTaskListProgressHelper = new NumericalProgressHelper(CopyTaskList.TotalSize, _ => { });
+        SingleTaskProgressHelper = new NumericalProgressHelper(FileSize, _ => { });
         PollingTimer = new Timer(ProgressReportingInterval);
     }
 
@@ -126,6 +135,27 @@ public abstract class CopierBase<TSingleTask, TTaskList> : ICopier<TSingleTask, 
         Debug.WriteLine(message);
         CopyTask.Status |= ItemStatus.Error;
         CopyTask.Exception = message;
+    }
+
+    protected virtual void WriterProgressChangedHandler(long diff)
+    {
+        SingleTaskPointer += diff;
+        CopyTaskListPointer += diff;
+        SingleTaskProgressHelper.SetCurrent(SingleTaskPointer);
+        CopyTaskListProgressHelper.SetCurrent(CopyTaskListPointer);
+    }
+    
+    protected virtual void DispatchProgressChangedEventArgs(object? sender, ElapsedEventArgs _)
+    {
+        // 做两次轮询之间的差
+        // TODO: 更好的进度汇报
+        var diff = CopyTaskListProgressHelper.Current - _lastTotalPointer;
+        CopyTaskListProgressReported?.Invoke(sender,
+            new NumericalProgressChangedEventArgs(
+                CopyTaskListProgressHelper.Current, diff, CopyTaskListProgressHelper.Progress, CopyTaskListProgressHelper.Maximum, CopyTaskListProgressHelper.IsCompleted));
+        _lastTotalPointer = CopyTaskListPointer;
+        
+        SingleFileProgressReported?.Invoke(sender, SingleTaskProgressHelper.GetProgressChangedEventArgs());
     }
 
     protected virtual void OnCopyTaskCompleted(object? sender, CopyTaskCompletedEventArgs e)

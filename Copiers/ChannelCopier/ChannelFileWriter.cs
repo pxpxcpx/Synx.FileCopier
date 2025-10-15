@@ -1,7 +1,6 @@
 ﻿using System.Threading.Channels;
 using Synx.Common.Abstractions;
 using Synx.Common.Patterns.ProducerConsumer.Channel;
-using Synx.FileCopier.Models;
 using Synx.FileCopier.Models.Buffering;
 
 namespace Synx.FileCopier.Copiers.ChannelCopier;
@@ -12,16 +11,17 @@ public sealed class ChannelFileWriter : ChannelCopierUnitBase, IChannelConsumer<
     public required bool FlushAfterWrite = false;
     // public bool IsCompleted;
     public ChannelReader<BufferBlock> DispatcherReader { get; set; }
+    public Action<long> ProgressChanged { get; set; }
     public Action CompletedAction { get; set; } = delegate { };
     
-    public ChannelFileWriter(){}
-    public ChannelFileWriter(string target,
-        IFileSystem fileSystemProvider,
-        ChannelReader<BufferBlock> channelReader)
+    internal ChannelFileWriter(){}
+    public ChannelFileWriter(
+        string target, IFileSystem fileSystemProvider, ChannelReader<BufferBlock> channelReader, Action<long> progressChanged)
     {
         Path = target;
         FileSystemProvider = fileSystemProvider;
         DispatcherReader = channelReader;
+        ProgressChanged = progressChanged;
     }
     
     public async Task WriteAsync()
@@ -37,9 +37,11 @@ public sealed class ChannelFileWriter : ChannelCopierUnitBase, IChannelConsumer<
         {
             try
             {
+                var length = block.Length;
                 fs.Seek(block.Position, SeekOrigin.Begin);
-                await fs.WriteAsync(block.Data.Memory[..block.Length]);
-                WriterPointer += block.Length;
+                await fs.WriteAsync(block.Data.Memory[..length]);
+                WriterPointer += length;
+                ProgressChanged?.Invoke(length);
                 
                 if (WriterPointer == FileSize)
                     break;

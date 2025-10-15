@@ -6,6 +6,7 @@ using Synx.Common.IO.Helpers;
 using Synx.Common.Progressing.EventArgs;
 using Synx.FileCopier.Copiers.ChannelCopier;
 using Synx.FileCopier.Copiers.ParallelCopier;
+using Synx.FileCopier.Events;
 using Synx.FileCopier.Models.CopyTask;
 using Synx.FileCopier.Scheduler;
 
@@ -13,14 +14,12 @@ namespace Synx.FileCopier;
 
 public sealed class Cli
 {
-    private Dictionary<CPath, FileSystemEntryType> _sourcePropertyPair = new();
+    private static Dictionary<CPath, FileSystemEntryType> _sourcePropertyPair = new();
 
-    private List<CopyTaskList<ICopyTask>> _taskLists = new();
-
-    private Dictionary<ChannelCopier, CopyTaskList<ICopyTask>> _replicatorTaskListDict = new();
+    private static List<CopyTaskList<ICopyTask>> _taskLists = new();
 
     #region Arguments & Options
-    
+
     private static readonly Argument<string?> SourceArgument = new("source")
     {
         Description = "Source file or directory path.",
@@ -90,7 +89,7 @@ public sealed class Cli
         string? Destination,
         int Multithreading,
         bool AutoBufferSize,
-        int?  TotalBufferSize,
+        int? TotalBufferSize,
         int? BlockBufferSize,
         int? IoBufferSize,
         bool UseVerification,
@@ -142,7 +141,7 @@ public sealed class Cli
             ProgressIntervalOption,
             FlushAfterWriteOption
         };
-        
+
         var rootCommand = new RootCommand
         {
             Description = "Synx File Copier CLI"
@@ -206,12 +205,12 @@ public sealed class Cli
     {
         await ParseAndInvoke(CopierType.ParallelCopier, r, ct);
     }
-    
+
     private static async Task<int> ParseAndInvoke(CopierType type, ParseResult r, CancellationToken ct)
     {
         var parsedValue = GetValue(r);
         ArgumentException.ThrowIfNullOrEmpty(parsedValue.Source);
-        
+
         Console.WriteLine($"Source: {parsedValue.Source}, Destination: {parsedValue.Destination}, " +
                           $"Mt: {parsedValue.Multithreading}, " +
                           $"Verification: {parsedValue.UseVerification}, " +
@@ -228,22 +227,27 @@ public sealed class Cli
             await ProcessSingleFile(parsedValue);
             return 0;
         }
-        
+
         ArgumentNullException.ThrowIfNull(parsedValue.Destination);
+        _sourcePropertyPair = new LocalDirectory(parsedValue.Source).Traverse().ExpandChild();
         switch (type)
         {
             case CopierType.ChannelCopier:
                 await ChannelCopierProcessAsync(parsedValue);
                 break;
-            
+
             case CopierType.ParallelCopier:
                 await ParallelCopierProcessAsync(parsedValue);
                 break;
-            
+
             default:
                 throw new ArgumentOutOfRangeException(nameof(type), type, null);
         }
-        return !Directory.Exists(parsedValue.Source) ? throw new DirectoryNotFoundException($"Source directory {parsedValue.Source} not found.") : 0;
+
+        CreateEmptyDirectories(parsedValue.Source, parsedValue.Destination);
+        return !Directory.Exists(parsedValue.Source)
+            ? throw new DirectoryNotFoundException($"Source directory {parsedValue.Source} not found.")
+            : 0;
 
         CliParsedValue GetValue(ParseResult result)
         {
@@ -258,33 +262,35 @@ public sealed class Cli
             var progressInterval = result.GetValue(ProgressIntervalOption);
             var flushAfterWrite = result.GetValue(FlushAfterWriteOption);
             return new CliParsedValue(
-                source, destination, multiThreadsCount, autoBufferSize, totalBufferSize, blockBufferSize, ioBufferSize, useVerification, progressInterval, flushAfterWrite);
+                source, destination, multiThreadsCount, autoBufferSize, totalBufferSize, blockBufferSize, ioBufferSize,
+                useVerification, progressInterval, flushAfterWrite);
         }
     }
 
     #region Process
 
-    private const int DefaultTotalBufferSize = Constants.MiB * 256;
-    private const int DefaultIoBufferSize = Constants.KiB * 4;
-    
+    private const int DefaultTotalBufferSize = Constants.MiB * 512;
+    private const int DefaultIoBufferSize = Constants.MiB;
+
     private static async Task ProcessSingleFile(CliParsedValue value)
     {
         ArgumentNullException.ThrowIfNull(value.Source);
         ArgumentNullException.ThrowIfNull(value.Destination);
         var pair = new Dictionary<CPath, CPath> { { new CPath(value.Source), new CPath(value.Destination) } };
-        var scheduled = pair.ScheduleCopyTasks();
+        var scheduled = pair.ScheduleCopyTasks().ToList();
+        _totalSize = scheduled.Sum(t => t.TotalSize);
         var transformed = new CopyTaskList<ICopyTask>();
         transformed.AddRange(scheduled.First());
 
         var copier = new ParallelCopier(
-            transformed, 
-            value.Multithreading, 
+            transformed,
+            value.Multithreading,
             DefaultTotalBufferSize,
-            DefaultIoBufferSize, 
-            null, 
-            (_, args) => { Console.WriteLine($"Pointer: {args.Current} " + $"{args.Progress}%"); }, 
+            DefaultIoBufferSize,
+            null,
+            SingleFileProgressChanged,
             value.ProgressInterval);
-        
+
         await copier.ProcessAsync();
     }
 
@@ -292,62 +298,53 @@ public sealed class Cli
     {
         ArgumentNullException.ThrowIfNull(value.Source);
         ArgumentNullException.ThrowIfNull(value.Destination);
-        var taskList = ScheduleUtils.GenerateTaskList(
-            value.Source, value.Destination).ToList();
-        
-        ArgumentNullException.ThrowIfNull(value.IoBufferSize);
-        
+        var taskList = ScheduleUtils.GenerateTaskList(value.Source, value.Destination).ToList();
+        _totalSize = taskList.Sum(t => t.TotalSize);
+
         var c = new ParallelCopier(
-            taskList[0], 
-            value.Multithreading, 
-            value.TotalBufferSize ??  DefaultTotalBufferSize, 
-            value.IoBufferSize ?? DefaultIoBufferSize, 
+            taskList[0],
+            value.Multithreading,
+            value.TotalBufferSize ?? DefaultTotalBufferSize,
+            value.IoBufferSize ?? DefaultIoBufferSize,
             null,
-            (_, args) => { Console.WriteLine($"{args.Progress * 100}%"); },
-            value.ProgressInterval, 
+            SingleFileProgressChanged,
+            value.ProgressInterval,
             value.FlushAfterWrite);
 
         await c.ProcessAsync();
     }
-    
+
     private static async Task ChannelCopierProcessAsync(CliParsedValue value)
     {
         ArgumentNullException.ThrowIfNull(value.Source);
         ArgumentNullException.ThrowIfNull(value.Destination);
         var taskLists = ScheduleUtils.GenerateTaskList(
-            value.Source, value.Destination, value.Multithreading!=1, value.Multithreading,
+            value.Source, value.Destination, value.Multithreading != 1, value.Multithreading,
             value.TotalBufferSize, value.BlockBufferSize, value.IoBufferSize).ToList();
+        _totalSize = taskLists.Sum(t => t.TotalSize);
 
         var copiers = new List<ChannelCopier>();
         foreach (var taskList in taskLists)
         {
             var c = new ChannelCopier(
-                taskList, 
-                (sender, args) => { }, 
-                (sender, args) => { }, 
-                value.ProgressInterval, 
+                taskList,
+                SingleFileProgressChanged,
+                CopyTaskListProgressHelper,
+                SingleFileCompleted,
+                value.ProgressInterval,
                 null,
                 value.FlushAfterWrite);
             copiers.Add(c);
         }
-        
+
         await Parallel.ForEachAsync(copiers, async (s, _) => await s.ProcessAsync());
     }
 
     #endregion
 
     #region Utils
-    
-    public void PairReplicatorWithTaskList()
-    {
-        foreach (var taskList in _taskLists)
-        {
-            var replicator = new ChannelCopier(taskList);
-            _replicatorTaskListDict.Add(replicator, taskList);
-        }
-    }
-    
-    private void CreateEmptyDirectories(string sourcePath, string targetPath)
+
+    private static void CreateEmptyDirectories(string sourcePath, string targetPath)
     {
         var directories = _sourcePropertyPair
             .Where(cpd => cpd.Value == FileSystemEntryType.Directory)
@@ -362,10 +359,26 @@ public sealed class Cli
 
     private static bool IsSingleSourceFile(string source)
         => source.InferFileSystemEntryType() is FileSystemEntryType.File;
-    
-    private static void OnProgressHelperReported(object? _, NumericalProgressChangedEventArgs e)
+
+
+    private static long _totalSize;
+    private static long _current;
+
+    private static void SingleFileProgressChanged(object? sender, NumericalProgressChangedEventArgs e)
     {
-        Console.WriteLine($"WP: {e.Current} / {e.Maximum}");
+        Console.WriteLine($"{e.Progress}% {e.Maximum}");
+    }
+
+    private static void CopyTaskListProgressHelper(object? sender, NumericalProgressChangedEventArgs e)
+    {
+        // 收集所有的总进度
+        _current += (long)e.Difference;
+        Console.WriteLine($"Total progress: {(float)_current / _totalSize}% {e.Maximum}");
+    }
+
+    private static void SingleFileCompleted(object? sender, CopyTaskCompletedEventArgs e)
+    {
+        Console.WriteLine($"File copied: {e.CompletedCopyTask.Source} -> {e.CompletedCopyTask.Target}");
     }
 
     #endregion

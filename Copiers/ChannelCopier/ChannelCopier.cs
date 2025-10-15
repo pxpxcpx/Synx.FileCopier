@@ -5,7 +5,6 @@ using Synx.Common.Abstractions;
 using Synx.Common.Progressing.Handler;
 using Synx.Common.Utils;
 using Synx.FileCopier.Events;
-using Synx.FileCopier.Models;
 using Synx.FileCopier.Models.Buffering;
 using Synx.FileCopier.Models.CopyTask;
 
@@ -25,6 +24,9 @@ public sealed class ChannelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTask
     private int _blockCount;
     private SemaphoreSlim _readerSemaphore;
 
+    private long _TaskListPointer;
+    private long _singleFilePointer;
+
     #endregion
 
     public ChannelCopier(CopyTaskList<ICopyTask> copyTaskList,
@@ -39,15 +41,17 @@ public sealed class ChannelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTask
 
     public ChannelCopier(
         CopyTaskList<ICopyTask> copyTaskList,
-        NumericalProgressChangedEventHandler? progressReportedHandler,
+        NumericalProgressChangedEventHandler? singleFileProgressReportedHandler,
+        NumericalProgressChangedEventHandler? copyTaskListProgressChangedHandler,
         CopyTaskCompletedEventHandler? copyTaskCompleted,
         int progressReportingInterval = 1000,
         CancellationTokenSource? cancellationTokenSource = null,
         bool flushAfterWrite = false)
-        : this(copyTaskList, cancellationTokenSource, flushAfterWrite)
+    : this(copyTaskList, cancellationTokenSource, flushAfterWrite)
     {
         ProgressReportingInterval = progressReportingInterval;
-        WriterProgressReported += progressReportedHandler;
+        SingleFileProgressReported += singleFileProgressReportedHandler;
+        CopyTaskListProgressReported += copyTaskListProgressChangedHandler;
         CopyTaskCompleted += copyTaskCompleted;
         InitializeProgressHelpers();
     }
@@ -62,9 +66,7 @@ public sealed class ChannelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTask
     public override void PreProcess()
     {
         CheckTask();
-
         CreateFileSafely();
-
         ResetProgressHelpers();
         InitializeChannelOperators();
     }
@@ -74,7 +76,7 @@ public sealed class ChannelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTask
         try
         {
             FileSize = CopyTask.Source.GetInfo().Size ?? 0;
-            Console.WriteLine($"Size: {FileSize.ChangeAuto()}");
+            Debug.WriteLine($"Size: {FileSize.ChangeAuto()}");
         }
         catch (Exception ex)
         {
@@ -121,6 +123,7 @@ public sealed class ChannelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTask
             CancellationToken = CancellationToken,
             ProcessorStatus = ProcessorStatus,
             FlushAfterWrite = FlushAfterWrite,
+            ProgressChanged = WriterProgressChangedHandler,
         };
 
         _fileReader.DispatcherWriter = Channel.Writer;
@@ -136,13 +139,15 @@ public sealed class ChannelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTask
     protected override void InitializeProgressHelpers()
     {
         base.InitializeProgressHelpers();
-        PollingTimer.Elapsed += (_, _) => { ProgressHelper.SetCurrent(_fileWriter!.WriterPointer); };
+        PollingTimer.Elapsed += DispatchProgressChangedEventArgs;
     }
 
     private void ResetProgressHelpers()
     {
-        ProgressHelper.Reset();
-        ProgressHelper.Maximum = FileSize;
+        SingleTaskPointer = 0;
+        SingleTaskProgressHelper.Reset();
+        SingleTaskProgressHelper.Maximum = FileSize;
+        CopyTaskListProgressHelper.Maximum = CopyTaskList.TotalSize;
     }
 
     #endregion
@@ -153,8 +158,8 @@ public sealed class ChannelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTask
     {
         ProcessorStatus = ProcessorStatus.Ready;
         CopyTask = newTask;
-        Console.WriteLine($"{newTask.Source.Path.Absolute}" +
-                          $" -> {SFilePath}");
+        PreProcess();
+        Debug.WriteLine($"{newTask.Source.Path.Absolute} -> {SFilePath}");
     }
 
     /// <summary>
@@ -167,7 +172,6 @@ public sealed class ChannelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTask
         {
             _processingIndex = i;
             ChangeTask(CopyTaskList[i]);
-            PreProcess();
             
             ArgumentNullException.ThrowIfNull(_fileReader);
             ArgumentNullException.ThrowIfNull(_fileWriter);
@@ -183,7 +187,6 @@ public sealed class ChannelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTask
 
             // 处理当前任务
             await Task.WhenAll(_fileReader.ReadAsync(), _fileWriter.WriteAsync());
-            Console.WriteLine();
 
             // 结束计时
             PollingTimer.Stop();
@@ -212,7 +215,7 @@ public sealed class ChannelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTask
 
     protected override void SetStatus(ProcessorStatus status)
     {
-        Console.Write($"Status: {Enum.GetName(typeof(ProcessorStatus), ProcessorStatus)}");
+        Debug.Write($"Status: {Enum.GetName(typeof(ProcessorStatus), ProcessorStatus)}");
         ProcessorStatus = status;
 
         if (_fileReader is not null && _fileWriter is not null)
@@ -221,7 +224,7 @@ public sealed class ChannelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTask
             _fileWriter.ProcessorStatus = ProcessorStatus;
         }
 
-        Console.Write($" -> {Enum.GetName(typeof(ProcessorStatus), ProcessorStatus)}\n\n");
+        Debug.Write($" -> {Enum.GetName(typeof(ProcessorStatus), ProcessorStatus)}\n\n");
     }
 
     protected override void MarkAsError(Exception message)

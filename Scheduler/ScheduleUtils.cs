@@ -65,6 +65,7 @@ public static class ScheduleUtils
         {
             var newT = new CopyTaskList<ICopyTask>();
             newT.AddRange(taskList);
+            newT.TotalSize = taskList.TotalSize;
             taskLists.Add(newT);
         }
         
