@@ -5,6 +5,9 @@ namespace Synx.FileCopier.Copiers.ParallelCopier;
 
 internal sealed class ParallelCopierUnit
 {
+    public bool IsEnabled { get; set; } = true;
+    public bool IsSingleFile { get; set; } = false;
+    
     public string Source { get; set; }
     public string Target { get; set; }
 
@@ -41,8 +44,9 @@ internal sealed class ParallelCopierUnit
     
     public async Task ReadAndWriteChunkAsync()
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(nameof(Source));
-        ArgumentException.ThrowIfNullOrWhiteSpace(nameof(Target));
+        ArgumentException.ThrowIfNullOrEmpty(nameof(Source));
+        ArgumentException.ThrowIfNullOrEmpty(nameof(Target));
+        if (!IsEnabled) return;
         
         await using var rs = new FileStream(
             Source,
@@ -68,10 +72,13 @@ internal sealed class ParallelCopierUnit
             {
                 try
                 {
-                    rs.Seek(Position, SeekOrigin.Begin);
-                    bytesRead += await rs.ReadAsync(Buffer.Memory, CancellationToken);
+                    if (!IsSingleFile)
+                    {
+                        ws.Seek(Position, SeekOrigin.Begin);
+                        rs.Seek(Position, SeekOrigin.Begin);
+                    }
 
-                    ws.Seek(Position, SeekOrigin.Begin);
+                    bytesRead += await rs.ReadAsync(Buffer.Memory, CancellationToken);
                     await ws.WriteAsync(Buffer.Memory[..Length], CancellationToken);
                     ProgressChangedHandler?.Invoke(Length);
                 }
@@ -84,9 +91,9 @@ internal sealed class ParallelCopierUnit
 
             if (Status.HasFlag(ProcessorStatus.Paused) || Status.HasFlag(ProcessorStatus.Cancelled) ||
                 Status.HasFlag(ProcessorStatus.Error))
-                continue;
+                break;
 
             SemaphoreSlim.Release();
-        } while (ChangeChunkFunc.Invoke(this));
+        } while (ChangeChunkFunc.Invoke(this) && IsEnabled);
     }
 }

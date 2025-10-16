@@ -18,10 +18,9 @@ public sealed class ParallelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTas
     private readonly int _chunkSize;
     
     private readonly IMemoryOwner<byte>[] _buffers;
-    private readonly Dictionary<ParallelCopierUnit, bool> _units = new();
+    private readonly List<ParallelCopierUnit> _units = new();
     private readonly ConcurrentQueue<long> _chunks = new();
     private readonly ConcurrentQueue<int> _chunksLength = new();
-    private readonly List<Task> _tasks = new();
 
     private readonly SemaphoreSlim _semaphore;
 
@@ -60,7 +59,7 @@ public sealed class ParallelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTas
                 ProgressChangedHandler = WriterProgressChangedHandler,
                 ErrorHandler = MarkAsError
             };
-            _units.Add(cu, false);
+            _units.Add(cu);
         }
 
         ProgressReportingInterval = reportingInterval;
@@ -70,6 +69,65 @@ public sealed class ParallelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTas
 
     #region PreProcess & Initialize
 
+    private void RentBuffers(int chunkSize)
+    {
+        for (var i = 0; i < ParallelsCount; i++)
+        {
+            _buffers[i] = MemoryPool<byte>.Shared.Rent(chunkSize);
+            _units.ElementAt(i).Buffer = _buffers[i];
+        }
+    }
+
+    protected override void InitializeProgressHelpers()
+    {
+        base.InitializeProgressHelpers();
+        PollingTimer.Elapsed += DispatchProgressChangedEventArgs;
+    }
+
+    private void ResetProgressHelpers()
+    {
+        SingleTaskProgressHelper.Reset();
+        SingleTaskProgressHelper.Maximum = FileSize;
+    }
+
+    #endregion
+
+    #region Multi-file Parallel Processing
+    
+    private bool ChangeTask(ParallelCopierUnit unit)
+    {
+        unit.IsEnabled = false;
+
+        if (!_multiFileTasks.TryDequeue(out var newT))
+            return false;
+            
+        unit.Position = 0;
+        unit.Source = newT.Source.Path.Absolute;
+        unit.Target = newT.Target.Path.Absolute;
+        unit.IoBufferSize = newT.IoBufferSize;
+        unit.Length = (int)newT.Source.Size!;
+            
+        unit.IsEnabled = true;
+        return true;
+    }
+
+    private async Task ProcessMultiFileAsync()
+    {
+        foreach (var u in _units)
+        {
+            // 重设状态, 与 PreProcess 一样的预处理
+            u.IsSingleFile = false;
+            ChangeTask(u);
+            u.ChangeChunkFunc = ChangeTask;
+        }
+
+        await Parallel.ForEachAsync( _units, async (u, _) => await u.ReadAndWriteChunkAsync());
+    }
+
+    #endregion
+
+    #region Single-file Parallel Processing
+    
     public override void PreProcess()
     {
         FileSize = CopyTask.Source.Size ?? 0;
@@ -93,103 +151,25 @@ public sealed class ParallelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTas
         
         foreach (var u in _units)
         {
-            _units[u.Key] = false;
-            if(!_chunks.TryDequeue(out var p) || !_chunksLength.TryDequeue(out var l))
-                break;
-
-            u.Key.Source = CopyTask.Source.Path.Absolute;
-            u.Key.Target = SFilePath;
-            u.Key.Position = p;
-            u.Key.Length = l;
-            _units[u.Key] = true;
+            u.IsSingleFile = false;
+            u.Source = CopyTask.Source.Path.Absolute;
+            u.Target = SFilePath;
+            ChangeChunk(u);
         }
         
         ResetProgressHelpers();
     }
-
-    private void RentBuffers(int chunkSize)
-    {
-        for (var i = 0; i < ParallelsCount; i++)
-        {
-            _buffers[i] = MemoryPool<byte>.Shared.Rent(chunkSize);
-            _units.ElementAt(i).Key.Buffer = _buffers[i];
-        }
-    }
-
-    protected override void InitializeProgressHelpers()
-    {
-        base.InitializeProgressHelpers();
-        PollingTimer.Elapsed += DispatchProgressChangedEventArgs;
-    }
-
-    private void ResetProgressHelpers()
-    {
-        SingleTaskProgressHelper.Reset();
-        SingleTaskProgressHelper.Maximum = FileSize;
-    }
-
-    #endregion
-
-    #region Multi-file Parallel Processing
-    
-    private bool ChangeTask(ParallelCopierUnit unit)
-    {
-        if (_multiFileTasks.IsEmpty)
-        {
-            Debug.WriteLine("Detected multi-files parallel process completed.");
-            return false;
-            // TODO
-        }
-
-        try
-        {
-            _multiFileTasks.TryDequeue(out var newT);
-            if (newT is null) return false;
-            
-            unit.Position = 0;
-            unit.Source = newT.Source.Path.Absolute;
-            unit.Target = newT.Target.Path.Absolute;
-            unit.IoBufferSize = newT.IoBufferSize;
-            unit.Length = (int)newT.Source.Size!;
-        }
-        catch
-        {
-            return false;
-        }
-
-        return true;
-    }
-
-    private async Task ProcessMultiFileAsync()
-    {
-        foreach (var u in _units)
-        {
-            u.Key.ChangeChunkFunc = ChangeTask;
-        }
-
-        await Task.WhenAll(_tasks);
-    }
-
-    #endregion
-
-    #region Processing
     
     private bool ChangeChunk(ParallelCopierUnit unit)
     {
-        if (_chunks.IsEmpty)
+        unit.IsEnabled = false;
+
+        if (!_chunks.TryDequeue(out var p) || !_chunksLength.TryDequeue(out var l))
             return false;
         
-        try
-        {
-            _chunks.TryDequeue(out var newP);
-            unit.Position = newP;
-            // Debug.WriteLine($"{newP} dequeued");
-        }
-        catch
-        {
-            return false;
-        }
-
+        unit.Position = p;
+        unit.Length = l;
+        unit.IsEnabled = true;
         return true;
     }
 
@@ -207,6 +187,7 @@ public sealed class ParallelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTas
                 CopyTask.Exception != null)
                 continue;
 
+            // 小文件
             if (CopyTask.Source.Size < _chunkSize)
             {
                 _multiFileTasks.Enqueue(CopyTask);
@@ -217,9 +198,7 @@ public sealed class ParallelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTas
 
             Resume();
             t.Status = ItemStatus.BeingProcessed;
-            await Parallel.ForEachAsync(
-                _units.Where(u => u.Value), 
-                async (s, _) => await s.Key.ReadAndWriteChunkAsync());
+            await Parallel.ForEachAsync(_units, async (s, _) => await s.ReadAndWriteChunkAsync());
 
             PollingTimer.Stop();
             
@@ -236,14 +215,10 @@ public sealed class ParallelCopier : CopierBase<ICopyTask, CopyTaskList<ICopyTas
     #region Controlling
 
     public override void Pause()
-    {
-        SetStatus(ProcessorStatus.Paused);
-    }
+        => SetStatus(ProcessorStatus.Paused);
 
     public override void Resume()
-    {
-        SetStatus(ProcessorStatus.Processing);
-    }
+        => SetStatus(ProcessorStatus.Processing);
 
     #endregion
 
